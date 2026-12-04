@@ -39,7 +39,11 @@ export function cookieParserMiddleware(req: Request, _res: Response, next: NextF
     for (const cookie of cookieHeader.split(';')) {
       const [key, ...value] = cookie.trim().split('=');
       if (key) {
-        cookies[key] = decodeURIComponent(value.join('='));
+        try {
+          cookies[key] = decodeURIComponent(value.join('='));
+        } catch {
+          // An invalidly encoded cookie cannot identify a session.
+        }
       }
     }
   }
