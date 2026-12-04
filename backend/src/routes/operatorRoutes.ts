@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { UserRole, OrderStatus, PaymentStatus } from '@prisma/client';
 import { parseOrderListFilters } from '../lib/orderListFilters.js';
 import { prisma } from '../lib/prisma.js';
+import { getSalesReport, parseSalesReportPeriod } from '../lib/salesReport.js';
 import { requireRole } from '../middleware/auth.js';
 
 export const operatorRouter = Router();
@@ -62,6 +63,24 @@ operatorRouter.get('/orders', async (req: Request, res: Response) => {
         message: 'Failed to retrieve operator orders',
       },
     });
+  }
+});
+
+operatorRouter.get('/reports/sales', async (req, res, next) => {
+  const period = parseSalesReportPeriod(req.originalUrl);
+  if (period === null) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_REPORT_PERIOD',
+        message: 'Provide from and through dates in YYYY-MM-DD format spanning 1 to 366 calendar days.',
+      },
+    });
+  }
+
+  try {
+    return res.status(200).json({ data: await getSalesReport(period) });
+  } catch (error) {
+    return next(error);
   }
 });
 
