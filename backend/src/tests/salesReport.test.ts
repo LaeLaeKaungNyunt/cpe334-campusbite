@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { app } from '../app.js';
 import { prisma } from '../lib/prisma.js';
 import { SESSION_COOKIE_NAME } from '../middleware/auth.js';
+import { readOrderSnapshot } from './orderReadSnapshot.js';
 
 const salesPath = '/api/v1/operator/reports/sales';
 const reportDay = '2026-11-26';
@@ -41,6 +42,7 @@ describe('F-09 completed-sales report', () => {
   const menuIds: string[] = [];
 
   const getReport = (query = sameDayQuery) => request(app).get(`${salesPath}${query}`).set('Cookie', operatorCookie);
+  const savedState = () => readOrderSnapshot([customerA, customerB], menuIds);
 
   beforeAll(() => {
     const url = new URL(process.env.DATABASE_URL!);
@@ -128,7 +130,14 @@ describe('F-09 completed-sales report', () => {
     ['an array parameter', `${sameDayQuery}&from%5B%5D=2026-11-26`],
     ['an object parameter', `${sameDayQuery}&through%5Bdate%5D=2026-11-26`],
   ])('S3-F09-T04: rejects %s', async (_label, query) => {
+    const item = await menuItem('Invalid period fixture');
+    await prisma.$transaction([
+      placeOrder(customerA, [line(item.id, 2, 6500)]),
+      placeOrder(customerB, [line(item.id, 1, 6500)], { paymentStatus: PaymentStatus.UNPAID }),
+    ]);
+    const beforeRequest = await savedState();
     expectError(await getReport(query), 400, 'INVALID_REPORT_PERIOD');
+    expect(await savedState()).toEqual(beforeRequest);
   });
 
   it('S3-F09-T05: includes only the orders within the Bangkok midnight boundaries', async () => {
@@ -166,12 +175,14 @@ describe('F-09 completed-sales report', () => {
       prisma.menuItem.update({ where: { id: latte.id }, data: { name: sandwich.name, priceSatang: 9000, isActive: false } }),
     ]);
 
+    const beforeRequest = await savedState();
     const response = await getReport();
     expect(response.status).toBe(200);
     expect(response.body).toEqual(report(reportDay, reportDay, 2, 28500, [
       { menuItemId: latte.id, menuItemName: sandwich.name, quantity: 3, salesTotalSatang: 20000 },
       { menuItemId: sandwich.id, menuItemName: sandwich.name, quantity: 1, salesTotalSatang: 8500 },
     ]));
+    expect(await savedState()).toEqual(beforeRequest);
   });
 
   it('S3-F09-T06: breaks product quantity ties by ID and keeps totals larger than a PostgreSQL integer', async () => {
