@@ -114,3 +114,31 @@ When coordinating with F-09, avoid duplicating its benchmark or claiming full F-
 - Do not mark F-10 implemented from the integrated 161-test regression alone. Completion requires criterion-level evidence and remaining-work disposition.
 - Keep `docs/features.md`, `docs/srs.md`, `docs/traceability.md`, Deliverable 2 Part C.2 and Part D synchronized with the reviewed contract and release status.
 - Record future changes as new commits/PRs with verified tests rather than altering historical Sprint 1/2 evidence.
+
+## 8. Execution record
+
+**4 December 2026 · Sprint 3 staging · Member 3481 · Issue #64**
+
+Sections 1–7 retain the original contract and its initial statuses. This record covers F-10 hardening from PR #66 and F-09 integration from PR #67 at staging commit `bc8526cd5dac837471d9ffc47a70acb9b86ad917`. The release decision is pending. [Issue #64](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/issues/64) · [PR #66](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/66) · [PR #67](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/67)
+
+| STS case | Result | Executed evidence |
+|---|---|---|
+| S3-F10-T01 | Local PASS | The authentication, menu administration, order, fulfillment, payment, and integrated search/report suites exercised session and role checks, Customer ownership, and safe errors. The F-10 regression reproduced a malformed fulfillment request returning 400 before authorization. After the fix, guests receive 401 and Customers receive 403. Password storage was checked for bcrypt hashing with a salt. |
+| S3-F10-T02 | Local PASS | Checkout and menu administration tests checked atomic reservations, price snapshots, integer limits, and rollback. An F-10 row-lock test forced a stock edit to contend with cancellation and verified the restored units in the final quantity. |
+| S3-F10-T03 | Local PASS | Acceptance, cancellation, fulfillment, and simulated payment tests checked state transitions, estimates, and rollback. A forced acceptance/cancellation race committed one outcome with the corresponding stock and estimate. Concurrent fulfillment and simulated payment preserved both writes. |
+| S3-F10-T04 | Local PASS | At `c48730784cb668a3467f99a4090ec0d0b63d2ac6`, a fresh disposable PostgreSQL 16.15 instance passed `npm ci --include=dev`, `npm run db:migrate`, two explicit runs of `npm run db:seed`, `npm run db:check`, `npm run build`, and `npm test` (168/168). Both migrations applied. Reseeding preserved the saved order and adjusted stock of 7. |
+| S3-F10-T05 | Local PASS | On the same disposable setup, the order and stock snapshots matched after restarting the built app and again after restarting PostgreSQL and the app. Customer and Operator reads retained `PREPARING`, `PAID_SIMULATED`, the ready estimate, and the saved 13,000-satang total. |
+| S3-F10-T06 | Shared NFR-05 local PASS | Ran `node backend/scripts/benchmark-f09.mjs` against a clean copy of the integrated SHA in a network-isolated Linux ARM64 container on macOS, with Node 24.22.3 and disposable PostgreSQL 16.16. On 1,000 synthetic orders, 700/700 measured requests succeeded and finished within two seconds, above the 95% threshold. The 70 warm-up requests were excluded. The [earlier F-09 benchmark](f09-performance-benchmark.md) records the fixture design and its separate PostgreSQL 18.6 run. |
+| S3-F10-T07 | Configuration and hosted CI PASS. Deployed verification pending. | The tracked configuration review found no real secrets. Workflow YAML, standalone and Lab 5 Compose validation, and offline deploy, release, and smoke checks passed. Sprint 3 PR CI is enabled and the deployment path remains restricted to `main`. [PR #66 CI](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/actions/runs/47296370416) · [PR #67 CI](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/actions/runs/47297415396) |
+| S3-F10-T08 | Local PASS | RED reproduced 500s for malformed acceptance JSON, truncated or null login JSON, and an invalidly encoded session cookie. GREEN returned the feature-specific 400 or 401 responses, left the pending order intact, and retained the 401/403 authorization responses for malformed Operator requests. |
+| S3-F10-T09 | Integrated local PASS | The combined Chromium run passed 11/11 across the mocked F-09, live F-09, and F-10 hardening suites. Five supplemental cases passed, covering Customer and Operator recovery and F-08 payment regressions. The live report increased from ฿65 to ฿130 and from one to two units after fulfillment, simulated payment, and report refresh. |
+
+**Regression and build:** `npm test` passed **171/171** on the F-10 PR head `666744eb8d8f7aded66c6c39e432bc7d3f2fd51b` and **220/220** across 11 suites on the integrated SHA. The integrated `npm run build` passed. The combined and supplemental Chromium runs had zero failures and zero skips. [Backend hardening tests](../../../backend/src/tests/hardening.test.ts) · [F-09 Chromium](../../../e2e/orderSearch.spec.ts) · [F-09 live Chromium](../../../e2e/orderSearchLive.spec.ts) · [F-10 Chromium](../../../e2e/hardening.spec.ts) · [F-08 Chromium](../../../e2e/simulatedPayment.spec.ts)
+
+On PostgreSQL 16.16, the p95 was 3.77 ms for the unfiltered Customer list and 2.31 ms for the filtered list. Operator p95s were 35.32 ms unfiltered, 7.81 ms filtered, and 1.12 ms for exact-ID lookup. The 7-day and 90-day sales report p95s were 0.71 ms and 1.61 ms.
+
+**Remaining release verification**
+
+- **T07:** After an authorized release from `main`, record the deployed commit, image digest, and Cloud Run revision. Check live health, database readiness, and persistence across the release.
+- **T09:** Confirm critical Customer and Operator journeys against the final deployed revision and retain the results with the integrated local browser evidence.
+- **T10:** Reconcile the final reviewed SHA, CI and test evidence, traceability, and open defects or risks. Both members must record the release decision after the live checks.

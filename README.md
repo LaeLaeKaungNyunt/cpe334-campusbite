@@ -2,13 +2,13 @@
 
 > **CPE334 Introduction to Software Engineering in the Age of AI Agents**<br>
 > **Theme 4:** E-Commerce / Ordering System<br>
-> **Current Sprint:** Sprint 3 — Customer Order Search and Product Hardening
+> **Current Sprint:** Sprint 3 — Order Filtering, Sales Reporting and Product Hardening
 
 ---
 
 ## 1. Project Overview
 
-CampusBite is a pickup-only ordering application for a single campus café. Customers can sign in, browse the published menu, place orders with atomic stock reservations, filter their own order history, and cancel pending orders. Operators can maintain the menu and stock, accept orders with preparation estimates, cancel pending orders, advance fulfillment, and record simulated payment.
+CampusBite is a pickup-only ordering application for a single campus café. Customers can sign in, browse the published menu, place orders with atomic stock reservations, filter their own order history, and cancel pending orders. Operators can maintain the menu and stock, filter café orders, accept orders with preparation estimates, cancel pending orders, advance fulfillment, record simulated payment, and report completed and simulated-paid sales.
 
 This repository implements a full-stack modular monolith:
 - **Browser UI:** React + TypeScript + Vite
@@ -290,4 +290,4 @@ All accounts use synthetic demonstration data with passwords securely hashed wit
 
 ## 11. Current Scope
 
-F-01–F-08 and F-09 Customer order filtering are available. Payments are simulated. F-09 Operator filtering and sales reporting, along with F-10 release verification, remain in progress. See the [feature inventory](docs/features.md) and [Sprint 3 contracts](docs/sprints/sprint-3/).
+F-01–F-09 are implemented on `sprint-3-staging`, including Customer date filters, Operator order filters, and completed-sales reporting. Payments are simulated. F-10 hardening is integrated and local verification has passed. Final Cloud Run verification and the release decision remain pending. See the [feature inventory](docs/features.md) and [F-10 execution record](docs/sprints/sprint-3/f10-product-hardening.md#8-execution-record).
