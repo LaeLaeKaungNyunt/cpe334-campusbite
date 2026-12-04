@@ -198,14 +198,22 @@ describe('F-09 customer order search', () => {
     ['a repeated orderId key', 'orderId=a3444444-4444-4444-8444-444444444444&orderId=a3444444-4444-4444-8444-444444444444'],
     ['an empty status', 'status='],
     ['an empty order ID', 'orderId='],
+    ['a malformed date', 'from=2026-11-6'],
+    ['an impossible date', 'through=2026-02-29'],
+    ['an empty date', 'from='],
+    ['reversed dates', 'from=2026-11-27&through=2026-11-26'],
+    ['a repeated from key', 'from=2026-11-26&from=2026-11-26'],
+    ['a repeated through key', 'through=2026-11-26&through=2026-11-26'],
   ])('S3-F09-T04: rejects %s', async (_label, query) => {
     expectError(await listOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
   });
 
   it('S3-F09-T05: filters owned orders newest-first for an inclusive Bangkok-local date', async () => {
     const { customerA, menuItem } = ids!;
+    const before = randomUUID();
+    const after = randomUUID();
     await prisma.$transaction([
-      seedOrder(randomUUID(), customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-25T16:59:59.999Z')),
+      seedOrder(before, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-25T16:59:59.999Z')),
       prisma.order.update({
         where: { id: accepted.id },
         data: { createdAt: new Date('2026-11-25T17:00:00.000Z') },
@@ -214,7 +222,7 @@ describe('F-09 customer order search', () => {
         where: { id: pending.id },
         data: { createdAt: new Date('2026-11-26T16:59:59.999Z') },
       }),
-      seedOrder(randomUUID(), customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
+      seedOrder(after, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
     ]);
 
     const response = await listOrders('?from=2026-11-26&through=2026-11-26');
@@ -223,6 +231,13 @@ describe('F-09 customer order search', () => {
       status: 200,
       body: { data: [{ id: pending.id }, { id: accepted.id }] },
     });
+    expectOrderIds(await listOrders('?from=2026-11-26'), [after, pending.id, accepted.id]);
+    expectOrderIds(await listOrders('?through=2026-11-26'), [pending.id, accepted.id, before]);
+
+    const dateAndStatus = '?from=2026-11-26&through=2026-11-26&status=PENDING';
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${pending.id}`), [pending.id]);
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${accepted.id}`), []);
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${after}`), []);
   });
 
   it('preserves checkout, cancellation, stock restoration and unfiltered retrieval', async () => {
