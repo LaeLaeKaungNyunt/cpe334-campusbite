@@ -202,6 +202,29 @@ describe('F-09 customer order search', () => {
     expectError(await listOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
   });
 
+  it('S3-F09-T05: filters owned orders newest-first for an inclusive Bangkok-local date', async () => {
+    const { customerA, menuItem } = ids!;
+    await prisma.$transaction([
+      seedOrder(randomUUID(), customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-25T16:59:59.999Z')),
+      prisma.order.update({
+        where: { id: accepted.id },
+        data: { createdAt: new Date('2026-11-25T17:00:00.000Z') },
+      }),
+      prisma.order.update({
+        where: { id: pending.id },
+        data: { createdAt: new Date('2026-11-26T16:59:59.999Z') },
+      }),
+      seedOrder(randomUUID(), customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
+    ]);
+
+    const response = await listOrders('?from=2026-11-26&through=2026-11-26');
+
+    expect({ status: response.status, body: response.body }).toMatchObject({
+      status: 200,
+      body: { data: [{ id: pending.id }, { id: accepted.id }] },
+    });
+  });
+
   it('preserves checkout, cancellation, stock restoration and unfiltered retrieval', async () => {
     const created = await request(app).post(ordersPath).set('Cookie', customerCookie).send({
       items: [{ menuItemId: ids!.menuItem, quantity: 2 }],
