@@ -2,19 +2,19 @@
 
 > **CPE334 Introduction to Software Engineering in the Age of AI Agents**<br>
 > **Theme 4:** E-Commerce / Ordering System<br>
-> **Current Sprint:** Sprint 1 — Small Complete Ordering Slice (Foundation Milestone: CHORE-01)
+> **Current Sprint:** Sprint 3 — Customer Order Search and Product Hardening
 
 ---
 
 ## 1. Project Overview
 
-CampusBite is a pickup-only campus food and drink pre-ordering web application designed for a single campus café. It enables campus customers to authenticate, browse published café menus with real-time stock levels, place multi-item orders with atomic stock reservations, and track order progress. Café operators can view incoming orders and accept pending orders.
+CampusBite is a pickup-only ordering application for a single campus café. Customers can sign in, browse the published menu, place orders with atomic stock reservations, filter their own order history, and cancel pending orders. Operators can maintain the menu and stock, accept orders with preparation estimates, cancel pending orders, advance fulfillment, and record simulated payment.
 
 This repository implements a full-stack modular monolith:
 - **Browser UI:** React + TypeScript + Vite
 - **API / Application:** Node.js 24 + Express + TypeScript
 - **Relational Database:** PostgreSQL 16 with Prisma ORM v6
-- **Test Automation:** Vitest + Supertest (unit and API integration tests), Playwright (E2E browser tests planned)
+- **Test Automation:** Vitest and Supertest for backend tests, Playwright for selected browser workflows
 
 ---
 
@@ -37,7 +37,7 @@ Both team members collaborate on the shared repository, architecture decisions, 
 - **Database (`compose.yaml`):** PostgreSQL 16 Alpine Docker containers:
   - Development database on host port **5433** (`campusbite_dev`)
   - Test database on host port **5434** (`campusbite_test`)
-- **Automated Testing:** Vitest 3, Supertest 7
+- **Automated Testing:** Vitest 5, Supertest 7, Playwright
 - **Database Modeling:** Prisma Schema with custom SQL migration enforcement for numeric `CHECK` constraints
 
 ---
@@ -77,8 +77,7 @@ cpe334-campusbite/
 │       │   └── prisma.ts         # Singleton Prisma client instance
 │       ├── scripts/
 │       │   └── db-check.ts       # Database connectivity check script (exits nonzero on error)
-│       └── tests/
-│           └── health.test.ts    # Vitest + Supertest API health endpoint tests
+│       └── tests/              # Vitest and Supertest backend suites
 ├── frontend/
 │   ├── index.html                # Application HTML entry point
 │   ├── package.json              # React 18, Vite, TypeScript
@@ -88,19 +87,13 @@ cpe334-campusbite/
 │       ├── App.tsx               # CampusBite shell with live API connectivity indicator
 │       ├── index.css             # Base responsive application styling
 │       └── main.tsx              # React DOM mounting
-└── docs/                         # Approved requirements, SDS, sprint plans, and test specs
+├── e2e/                          # Playwright browser specs
+└── docs/                         # Requirements, SDS, sprint plans, and test specs
     ├── srs.md                    # Software Requirements Specification
     ├── system-sds.md             # System-Level Software Design Specification
     ├── features.md               # Feature inventory (F-01 through F-10)
     ├── traceability.md           # Requirements-to-feature traceability matrix
-    └── sprints/
-        ├── plan.md               # Three-sprint delivery roadmap
-        └── sprint-1/
-            ├── f01-auth.md       # F-01 Feature Contract & STS
-            ├── f02-menu.md       # F-02 Feature Contract & STS
-            ├── f03-orders.md     # F-03 Feature Contract & STS
-            ├── f04-operator.md   # F-04 Feature Contract & STS
-            └── test-specification.md # Software Test Specification (TEST-01 to TEST-19)
+    └── sprints/                 # Sprint 1–3 feature contracts and test specifications
 ```
 
 ---
@@ -111,16 +104,13 @@ Follow these commands in order. Commands are provided for both **macOS / Linux**
 
 ### Step 1: Clone and Checkout Branch
 
-Clone the repository and check out `sprint-1-staging`, which serves as the shared integration branch for active Sprint 1 development:
+Clone the repository for the current release baseline. For Sprint 3 integration work, use `sprint-3-staging` or your assigned branch.
 
 ```bash
 # macOS / Linux / Windows
 git clone https://github.com/LaeLaeKaungNyunt/cpe334-campusbite.git
 cd cpe334-campusbite
-git checkout sprint-1-staging
 ```
-
-> **Branching & Integration Workflow:** All Sprint 1 feature branches (`feat/f01-auth`, `feat/f02-menu`, `feat/f03-orders`, `feat/f04-operator`) branch off and merge into `sprint-1-staging`. Once all Sprint 1 features, acceptance criteria, and integration checks pass, `sprint-1-staging` will be merged into `main`, which serves as the stable, evaluated release branch.
 
 ### Step 2: Use Node.js 24
 
@@ -138,7 +128,7 @@ Install all root, backend, and frontend packages reproducibly from the committed
 
 ```bash
 # macOS / Linux / Windows
-npm ci
+npm ci --include=dev
 ```
 
 ### Step 4: Start Local PostgreSQL Containers
@@ -164,22 +154,12 @@ Create your local backend environment configuration from the safe example file:
 ```bash
 cp backend/.env.example backend/.env
 ```
-Before running the database seed, open your private
-`backend/.env` file and configure `SEED_DEMO_PASSWORD`
-with a private password of at least 12 characters.
-
-The example file intentionally does not contain a working
-demo password. Never commit or share your real value.
-
-Production uses a separate password supplied securely
-through Google Cloud Secret Manager.
-
 **Windows PowerShell:**
 ```powershell
 Copy-Item backend/.env.example backend/.env
 ```
 
-> **Note:** `.env` is ignored by Git and must never be committed.
+Before seeding the development database, set `SEED_DEMO_PASSWORD` in your local `backend/.env` to a private synthetic password of at least 12 characters. Keep `.env` out of version control. The automated test database uses a separate fixture password as described below.
 
 ### Step 6: Apply Database Migrations
 
@@ -192,7 +172,7 @@ npm run db:migrate
 
 ### Step 7: Seed Synthetic Demonstration Data
 
-Populate the database with synthetic accounts and menu items:
+Populate the development database with synthetic accounts and menu items. Repeat seeding preserves existing accounts, menu items and mutable stock.
 
 ```bash
 # macOS / Linux / Windows
@@ -207,7 +187,7 @@ Verify that the application can query the PostgreSQL database through Prisma:
 # macOS / Linux / Windows
 npm run db:check
 ```
-*Expected output:* `[db:check] Connection successful. Database status: Users in DB = 3, MenuItems in DB = 4`.
+A fresh seed contains three synthetic accounts and four menu items. Counts can increase during normal use.
 
 ---
 
@@ -243,18 +223,31 @@ npm run build
 
 ### Run Automated Tests
 
-Execute the Vitest test suite using Supertest against the exported Express application:
+Use the dedicated PostgreSQL test database `campusbite_test` on port `5434`. Export `TEST_DATABASE_URL` to point to that database using the local test URL in [`backend/.env.example`](backend/.env.example). The login tests in [`backend/src/tests/auth.test.ts`](backend/src/tests/auth.test.ts) expect a fixed synthetic fixture. On a fresh test database, set `SEED_DEMO_PASSWORD` to that test-only fixture in your test shell before seeding and running tests.
+
+**macOS / Linux:**
 
 ```bash
-# macOS / Linux / Windows
+(
+  export DATABASE_URL="${TEST_DATABASE_URL:?Set TEST_DATABASE_URL for the isolated test database}"
+  npm run db:migrate && npm run db:seed && npm test
+)
+```
+
+**Windows PowerShell** (use a dedicated test shell):
+
+```powershell
+if (-not $env:TEST_DATABASE_URL) { throw "Set TEST_DATABASE_URL for the isolated test database" }
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+npm run db:migrate
+npm run db:seed
 npm test
 ```
 
-*Expected output:*
-```
-✓ src/tests/health.test.ts (2 tests)
-  ✓ GET /api/v1/health > returns HTTP 200 with status ok
-  ✓ GET /api/v1/health > does not leak internal headers, secrets, database info, or sensitive config
+After the test database is migrated and seeded, `npm test` runs the full backend suite. To run a specific Vitest file:
+
+```bash
+npm --workspace=backend run test -- src/tests/hardening.test.ts
 ```
 
 ---
@@ -295,19 +288,6 @@ All accounts use synthetic demonstration data with passwords securely hashed wit
 
 ---
 
-## 11. Current Limitations and Upcoming Features
+## 11. Current Scope
 
-This milestone (**CHORE-01**) establishes the shared foundation and infrastructure only:
-- Relational schema, migrations, and SQL check constraints
-- Express backend application shell with health endpoint
-- Vite + React frontend placeholder with live backend connectivity indicator
-- Automated test runner configuration (Vitest + Supertest)
-- Containerized development and test databases
-
-**Features scheduled for implementation in subsequent Sprint 1 issues:**
-- **Issue #1 (F-01 Authentication):** Customer & Operator login, session cookies, `/auth/me`, logout, role authorization guards.
-- **Issue #2 (F-02 Menu Browsing):** Customer menu browsing, stock display, sold-out indicators, and error feedback.
-- **Issue #3 (F-03 Customer Orders):** Multi-item order creation, server-authoritative satang calculations, atomic stock decrement transactions, and own-order history.
-- **Issue #4 (F-04 Operator Order Management):** Operator incoming order feed and atomic `PENDING → ACCEPTED` state transition.
-
-*No business logic endpoints or mock data exist for unfinished features; mock responses are strictly prohibited until the corresponding feature contracts and tests are merged.*
+F-01–F-08 and F-09 Customer order filtering are available. Payments are simulated. F-09 Operator filtering and sales reporting, along with F-10 release verification, remain in progress. See the [feature inventory](docs/features.md) and [Sprint 3 contracts](docs/sprints/sprint-3/).
