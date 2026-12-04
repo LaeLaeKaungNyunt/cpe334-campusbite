@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - sprint-1-staging
+      - sprint-3-staging
       - main
   workflow_dispatch:
 
