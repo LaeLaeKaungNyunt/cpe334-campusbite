@@ -20,8 +20,8 @@ Sprint 1 acceptance and test IDs below are planned in GitHub Issues #1–#4. Det
 | FR-07 | F-06 | 2 | See §6 for the contract AC, STS cases, and current status. |
 | FR-08 | F-07 | 2 | See §6 for the contract AC, STS cases, and current status. |
 | FR-09 | F-08 | 2 | See §6 for the contract AC, STS cases, and current status. |
-| FR-10 | F-09 | 3 | Own-order/operator filtering tests |
-| FR-11 | F-09 | 3 | Completed-sales aggregation and exclusion tests |
+| FR-10 | F-09 | 3 | Customer and Operator filtering, scope, validation, read-only checks, and browser verification in §8 |
+| FR-11 | F-09 | 3 | Report authorization, date bounds, saved-line aggregation, exclusions, and browser verification in §8 |
 
 ---
 
@@ -41,7 +41,7 @@ Sprint 1 acceptance and test IDs below are planned in GitHub Issues #1–#4. Det
 | BR-10 | F-06 | 2 | See §6 for the contract AC, STS cases, and current status. |
 | BR-11 | F-07 | 2 | See §6 for the contract AC, STS cases, and current status. |
 | BR-12 | F-08 | 2 | See §6 for the contract AC, STS cases, and current status. |
-| BR-13 | F-09 (depends on F-06–F-08) | 3 | See §6 for the reporting integration case. |
+| BR-13 | F-09 (depends on F-06–F-08) | 3 | Saved-line aggregation and late simulated-payment integration verified by S3-F09-T06 in §8. |
 
 ---
 
@@ -53,7 +53,7 @@ Sprint 1 acceptance and test IDs below are planned in GitHub Issues #1–#4. Det
 | NFR-02 | F-03 | Sprint 1 | TEST-10–TEST-12, database state before/after failed transaction |
 | NFR-03 | SYS-01 | Sprint 1 | Clean migration and seed command, build/test output, tested commit |
 | NFR-04 | F-03, F-04, SYS-02 | Sprint 1, Lab 5/6, Lab 7 | Order persisted after local restart; deployed restart/redeployment retrieval; `L7-F04-T03`, `L7-F04-T06`, `L7-F04-T07` (atomic DB persistence and null compatibility) |
-| NFR-05 | F-09, SYS-04 | Sprint 3 | 95th percentile timing on documented ≤1,000-order dataset |
+| NFR-05 | F-09, SYS-04 | Sprint 3 | T08 verified at least 95% of successful requests within two seconds after warm-up on the 1,000-order PostgreSQL 16.16 run. |
 | NFR-06 | SYS-02 | Sprint 1 design; Lab 5 execution | Environment-variable design, no-real-secret check, Docker/GCP deployment and data survival |
 
 ---
@@ -120,7 +120,7 @@ The [F-05](sprints/sprint-2/f05-menu-stock-admin.md), [F-06](sprints/sprint-2/f0
 | BR-04, BR-05 | F-05 | 2 | `S2-F05-AC05` | `S2-F05-T07`, `S2-F05-T08` | Authoritative prices from reservation row versions, stored snapshots, and bounded totals | Implemented/deployed; PR #57; focused backend 20/20 PASS |Backend IDs present; full regression 161/161 PASS AC-level audit pending |
 | BR-06 | F-05 | 2 | `S2-F05-AC04`, `S2-F05-AC05` | `S2-F05-T05`, `S2-F05-T06`, `S2-F05-T07`, `S2-F05-T08` | Atomic checkout, competing stock edits, and overflow rollback | Implemented/deployed; PR #57; focused backend 20/20 PASS |Backend IDs present; full regression 161/161 PASS AC-level audit pending |
 | FR-04, BR-07 | F-08 | 2 | `S2-F08-AC04` | `S2-F08-T01`, `S2-F08-T04`, `S2-F08-T06`, `S2-F08-T07` | Owner-scoped payment read and retained order details | Implemented/deployed; PR #59 |Backend IDs present; full regression 161/161 PASS E2E execution unverified: S2-F08-T07 AC-level audit pending |
-| BR-13 | F-08 → F-09 | 3 (dependency defined in Sprint 2) | `S2-F08-AC06` | `S2-F08-T08` | F-09 sales summary uses both saved states and stored prices. Cancelled orders are excluded | Planned with F-09 | Designed / Not run |
+| BR-13 | F-08 → F-09 | 3 (dependency defined in Sprint 2) | `S2-F08-AC06` | `S2-F08-T08` | F-09 sales summary uses both saved states and stored prices. Cancelled orders are excluded | Implemented in PR #67 | PASS through `S3-F09-T06` in `salesReport.test.ts`, including saved-price exclusions and late payment in the original placement period. |
 
 ### Contract AC-to-case index
 
@@ -183,25 +183,23 @@ F-10 is a proposed Sprint 3 hardening contract pending Duo L review. The followi
 
 Source: [F-09 Search and Reporting Contract](sprints/sprint-3/f09-search-reporting.md).
 
-F-09 is partially implemented. The customer status and exact full-UUID search milestone was merged through PR #60 and included in release PR #61, commit `68420a4`.
+The Deliverable 2 Customer status and exact full-UUID milestone merged through PR #60 and was included in release PR #61 at `68420a4`. On 27 November 2026, that baseline passed 26/26 F-09 backend cases within the 161/161 backend regression and received a deployed Customer UI check.
 
-On 27 November 2026, the integrated backend regression passed 161/161 tests across nine files. The `orderSearch.test.ts` file passed 26/26 tests. The implemented Customer search workflow was also checked through the deployed UI.
+PR #67 completed F-09 on top of PR #66. Both are included in `sprint-3-staging` at `bc8526cd5dac837471d9ffc47a70acb9b86ad917`. The final-validation changes add read-only assertions and evidence to that integrated baseline. [PR #66](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/66) · [PR #67](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/67)
 
 | Requirements | Feature | Acceptance criterion | Planned STS cases | Recorded status |
 |---|---|---|---|---|
-| FR-10, BR-07, NFR-01 | F-09 | `S3-F09-AC01` | `S3-F09-T01`, `S3-F09-T02`, `S3-F09-T04` | Customer status/full-UUID search implemented; backend IDs present and integrated regression PASS. Final criterion-level mapping to be reconciled. |
-| FR-10, BR-08, NFR-01 | F-09 | `S3-F09-AC02` | `S3-F09-T02`, `S3-F09-T03`, `S3-F09-T04`, `S3-F09-T05` | Partial shared validation coverage; Operator-specific filtering remains planned. |
-| FR-11, NFR-01 | F-09 | `S3-F09-AC03` | `S3-F09-T02`, `S3-F09-T04`, `S3-F09-T05` | Sales reporting and complete period validation remain planned. |
-| FR-11, BR-13 | F-09 | `S3-F09-AC04` | `S3-F09-T05`, `S3-F09-T06` | Completed-and-simulated-paid sales aggregation remains planned. |
-| FR-10, FR-11 | F-09 | `S3-F09-AC05` | `S3-F09-T07` | Customer filter UI manually verified; complete browser STS and Operator report UI remain unverified. |
-| NFR-05 | F-09 | `S3-F09-AC06` | `S3-F09-T08` | Performance benchmark designed / not run. |
+| FR-10, BR-07, NFR-01 | F-09 | `S3-F09-AC01` | `S3-F09-T01`, `S3-F09-T02`, `S3-F09-T04`, Customer coverage in `S3-F09-T05` | PASS in `orderSearch.test.ts`. Customer status, full UUID and Bangkok dates filter owned orders and preserve private detail and saved records. |
+| FR-10, BR-08, NFR-01 | F-09 | `S3-F09-AC02` | `S3-F09-T02`, `S3-F09-T03`, `S3-F09-T04`, date-bound coverage from `S3-F09-T05` | PASS in `orderSearch.test.ts`. Operator role, lifecycle, payment, UUID, date bounds, ordering, safe errors and read-only state are verified. |
+| FR-11, NFR-01 | F-09 | `S3-F09-AC03` | `S3-F09-T02`, `S3-F09-T04`, `S3-F09-T05` | PASS in `salesReport.test.ts`. Operator-only access, invalid periods, Bangkok boundaries, the 366-day limit, empty reports and read-only rejection are verified. |
+| FR-11, BR-13 | F-09 | `S3-F09-AC04` | `S3-F09-T05`, `S3-F09-T06`, equivalent `S2-F08-T08` coverage | PASS in `salesReport.test.ts`. Saved line totals, exclusions, stable product IDs, current labels, coherent reads and late simulated payment are verified. |
+| FR-10, FR-11 | F-09 | `S3-F09-AC05` | `S3-F09-T07` | Member 3484 passed 7/7 mocked Chromium cases on the integrated SHA. The team handoff attributes the integrated live browser smoke to Member 3481. |
+| NFR-05 | F-09 | `S3-F09-AC06` | `S3-F09-T08` | Final PostgreSQL 16.16 run passed all seven operations. All 700 measured requests succeeded within two seconds, with 70 warm-up requests excluded. |
 
 ### F-09 Execution and Scope Notes
 
-Backend test IDs `S3-F09-T01`, `S3-F09-T02`, and `S3-F09-T04` are present in `orderSearch.test.ts`.
+The focused final-validation run passed 75/75 tests on disposable PostgreSQL 16.15. The full backend regression passed 220/220 across 11 files and the Windows production build passed. Existing cases now compare snapshots of fixture orders, order items, payment status and menu stock before and after successful and rejected GETs. The assertions passed on the first run against unchanged application code. [Order-search tests](../backend/src/tests/orderSearch.test.ts) · [Sales-report tests](../backend/src/tests/salesReport.test.ts)
 
-No matching implementation/test identifiers were located for T03 or T05–T08 during the 27 November source audit. Missing IDs are treated as verification gaps rather than automatically assumed functional defects.
+The first integrated regression on staging passed 177 tests and failed 43 because the seeded demo login password differed from the synthetic CI fixture expected by the auth and Operator tests. A fresh run using the documented fixture passed 220/220 with unchanged code. Those failures were unrelated to the benchmark.
 
-The 26/26 passing result belongs to the complete `orderSearch.test.ts` file; it is not a claim that all eight planned F-09 STS cases passed.
-
-The completed Customer milestone satisfies the Deliverable 2 requirement to demonstrate meaningful Sprint 3 implementation progress. Remaining F-09 work is tracked toward Final Delivery on 13 December 2026.
+The benchmark retains the preliminary PostgreSQL 18.6 measurements alongside the final clean integrated PostgreSQL 16.16 results. [Performance evidence](sprints/sprint-3/f09-performance-benchmark.md#final-integrated-run-on-postgresql-1616)

@@ -49,3 +49,27 @@ The runner creates its own PostgreSQL cluster under the ignored `.cache` directo
 Each operation then receives 100 sequential requests over loopback. A monotonic timer runs from before the HTTP request until the full response body is read. An HTTP 200 response must also match the seeded results to count as successful. The p95 uses nearest rank over successful requests, and the percentage uses successful requests as the denominator. The elapsed column is wall time for each 100-request sequence. This run measures the local seeded API under sequential traffic.
 
 After benchmarking, `npm.cmd test` passed 210 of 210 tests against the existing isolated regression database on port `5434`, and `npm.cmd run build` passed for both workspaces.
+
+## Final integrated run on PostgreSQL 16.16
+
+**S3-F09-T08 / SYS-04 / NFR-05 · 4 December 2026 · PASS**
+
+Member 3484 repeated the benchmark on clean `sprint-3-staging` at `bc8526cd5dac837471d9ffc47a70acb9b86ad917` after PRs #66 and #67 merged. The Windows 11 Home build 26300 host used an Intel Core i5-8265U, 8 logical CPUs, 8 GiB RAM and Node.js 24.19.0. The production build used a freshly migrated, disposable PostgreSQL 16.16 cluster on loopback port `55434`, matching the production major version. The runner removed the cluster after the run.
+
+Seed `33409` reproduced the same 1,000 orders, 2,463 saved lines, 16 products, 40 Customers, one Operator and 90 Bangkok placement dates. The seven scenario inputs above were unchanged. Each operation had 100 sequential authenticated HTTP measurements through the full response body. The runner excluded all 70 successful warm-up requests and used nearest-rank p95 over successful requests.
+
+| Operation | Orders in response or report | Success | Failed | p95 (ms) | Successful within 2 s | Elapsed for 100 requests (s) | NFR-05 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Customer unfiltered | 80 | 100 | 0 | 34.67 | 100% | 2.056 | PASS |
+| Customer filtered | 16 | 100 | 0 | 19.29 | 100% | 1.501 | PASS |
+| Operator unfiltered | 1,000 | 100 | 0 | 144.60 | 100% | 12.434 | PASS |
+| Operator filtered | 164 | 100 | 0 | 37.78 | 100% | 2.957 | PASS |
+| Operator exact ID | 1 | 100 | 0 | 17.95 | 100% | 1.384 | PASS |
+| Sales report, 7 days | 34 | 100 | 0 | 23.78 | 100% | 1.405 | PASS |
+| Sales report, 90 days | 510 | 100 | 0 | 23.87 | 100% | 1.607 | PASS |
+
+**700/700 measured requests succeeded, and every operation met the requirement that at least 95% of successful requests finish within two seconds after warm-up.** The report totals remained 1,130,500 and 15,787,500 satang for the two windows, respectively. [SRS NFR-05](../../srs.md#6-important-non-functional-requirements-nfr)
+
+The saved benchmark JSON records 23.87 ms p95 and 1.607 seconds elapsed for the 90-day report. Those values correct a transcription discrepancy in the earlier local summary.
+
+To reproduce the final run, use the commands above on the integrated SHA with the portable PostgreSQL 16.16 `pgsql/bin` directory first on the process PATH. Verify the selected binary with `postgres --version` before running the benchmark. [PostgreSQL 16.16 Windows archive checksum](https://get.enterprisedb.com/postgresql/postgresql-16.16-2-windows-x64-binaries.zip.sha256)

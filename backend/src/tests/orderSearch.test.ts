@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { app } from '../app.js';
 import { prisma } from '../lib/prisma.js';
 import { SESSION_COOKIE_NAME } from '../middleware/auth.js';
+import { readOrderSnapshot } from './orderReadSnapshot.js';
 
 const ordersPath = '/api/v1/orders';
 const operatorOrdersPath = '/api/v1/operator/orders';
@@ -63,6 +64,10 @@ describe('F-09 order search', () => {
   let foreign: Awaited<ReturnType<typeof seedOrder>>;
 
   const listOrders = (query = '') => request(app).get(`${ordersPath}${query}`).set('Cookie', customerCookie);
+  const savedState = () => {
+    const { customerA, customerB, menuItem } = ids!;
+    return readOrderSnapshot([customerA, customerB], [menuItem]);
+  };
 
   beforeAll(() => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -206,7 +211,9 @@ describe('F-09 order search', () => {
     ['a repeated from key', 'from=2026-11-26&from=2026-11-26'],
     ['a repeated through key', 'through=2026-11-26&through=2026-11-26'],
   ])('S3-F09-T04: rejects %s', async (_label, query) => {
+    const beforeRequest = await savedState();
     expectError(await listOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
+    expect(await savedState()).toEqual(beforeRequest);
   });
 
   it('S3-F09-T05: filters owned orders newest-first for an inclusive Bangkok-local date', async () => {
@@ -226,6 +233,7 @@ describe('F-09 order search', () => {
       seedOrder(after, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
     ]);
 
+    const beforeRequests = await savedState();
     const response = await listOrders('?from=2026-11-26&through=2026-11-26');
 
     expect({ status: response.status, body: response.body }).toMatchObject({
@@ -239,6 +247,7 @@ describe('F-09 order search', () => {
     expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${pending.id}`), [pending.id]);
     expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${accepted.id}`), []);
     expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${after}`), []);
+    expect(await savedState()).toEqual(beforeRequests);
   });
 
   it('preserves checkout, cancellation, stock restoration and unfiltered retrieval', async () => {
@@ -315,7 +324,9 @@ describe('F-09 order search', () => {
       ['an impossible date', 'through=2026-02-29'],
       ['reversed dates', 'from=2026-11-27&through=2026-11-26'],
     ])('S3-F09-T04: rejects %s', async (_label, query) => {
+      const beforeRequest = await savedState();
       expectError(await listOperatorOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
+      expect(await savedState()).toEqual(beforeRequest);
     });
 
     describe('S3-F09-T03', () => {
@@ -353,12 +364,9 @@ describe('F-09 order search', () => {
       };
 
       it('keeps the unfiltered response fields and sorts newest-first with a descending ID tie-break', async () => {
-        const saved = await prisma.order.findMany({
-          where: { id: { in: newestFirst } },
-          include: { items: true },
-        });
+        const beforeRequest = await savedState();
         const expected = newestFirst.map((id) => {
-          const order = saved.find((candidate) => candidate.id === id)!;
+          const order = beforeRequest.orders.find((candidate) => candidate.id === id)!;
           return {
             ...order,
             customer: { id: order.customerId, email: `f09-${order.customerId}@campusbite.test` },
@@ -370,6 +378,7 @@ describe('F-09 order search', () => {
         expect(Object.keys(response.body)).toEqual(['data']);
         expect(fixtureOrders(response)).toEqual(JSON.parse(JSON.stringify(expected)));
         expect(response.body.data.find((order: { id: string }) => order.id === foreign.id).estimatedReadyAt).toBeNull();
+        expect(await savedState()).toEqual(beforeRequest);
       });
 
       it('finds an exact full UUID case-insensitively and returns an empty list for an absent UUID', async () => {
@@ -399,11 +408,13 @@ describe('F-09 order search', () => {
       });
 
       it('combines order ID, lifecycle status, payment status and date bounds with AND', async () => {
+        const beforeRequests = await savedState();
         const orderId = `orderId=${accepted.id}`;
         expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=PAID_SIMULATED&${sameDay}`), [accepted.id]);
         expectOrderIds(await listOperatorOrders(`?${orderId}&status=PENDING&paymentStatus=PAID_SIMULATED&${sameDay}`), []);
         expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=UNPAID&${sameDay}`), []);
         expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=PAID_SIMULATED&from=2026-11-27`), []);
+        expect(await savedState()).toEqual(beforeRequests);
       });
     });
   });
