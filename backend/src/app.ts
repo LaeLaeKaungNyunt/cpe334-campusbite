@@ -99,6 +99,17 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(400).json({ error: { code: 'INVALID_ORDER', message: 'Order request must be valid JSON.' } });
     return;
   }
+  if (
+    _req.method === 'POST' &&
+    /^\/api\/v1\/auth\/login\/?$/i.test(_req.path) &&
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    err.type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Login request must be valid JSON.' } });
+    return;
+  }
   const operatorJsonAction = _req.method === 'PATCH'
     ? /^\/api\/v1\/operator\/orders\/[^/]+\/(accept|payment|status)\/?$/i.exec(_req.path)?.[1].toLowerCase()
     : undefined;

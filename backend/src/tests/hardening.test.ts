@@ -236,6 +236,29 @@ it('S3-F10-T02 preserves the restored units when a stock edit races cancellation
   });
 }, 10_000);
 
+it.each([
+  ['truncated JSON', '{"email":'],
+  ['a null body', 'null'],
+])('S3-F10-T08 rejects login with %s using the safe client error', async (_label, body) => {
+  const response = await request(app).post('/api/v1/auth/login').type('json').send(body);
+
+  expect.soft(response.status).toBe(400);
+  expect(response.body).toEqual({
+    error: { code: 'BAD_REQUEST', message: expect.any(String) },
+  });
+  expect(response.headers['set-cookie']).toBeUndefined();
+});
+
+it('S3-F10-T08 denies an invalidly encoded session cookie with the standard authentication error', async () => {
+  const response = await request(app).get('/api/v1/auth/me')
+    .set('Cookie', `${SESSION_COOKIE_NAME}=%`);
+
+  expect.soft(response.status).toBe(401);
+  expect(response.body).toEqual({
+    error: { code: 'UNAUTHORIZED', message: expect.any(String) },
+  });
+});
+
 it('S3-F10-T03 commits exactly one outcome when acceptance races cancellation', async () => {
   await withReservedStock(async ({ itemId, orderId, customerCookie, operatorCookie }) => {
     const [acceptance, cancellation] = await raceWrites(
