@@ -1,3 +1,5 @@
+import { orderFilterQuery, type OrderFilters } from '../orders/ordersApi';
+
 export interface OrderItemSummary {
   id: string;
   orderId: string;
@@ -41,6 +43,25 @@ export interface OrderMutationResult {
   updatedAt: string;
 }
 
+export interface OperatorOrderFilters extends OrderFilters {
+  paymentStatus?: string;
+}
+
+export interface SalesReport {
+  from: string;
+  through: string;
+  timeZone: string;
+  dateField: 'createdAt';
+  completedOrderCount: number;
+  salesTotalSatang: number;
+  products: {
+    menuItemId: string;
+    menuItemName: string;
+    quantity: number;
+    salesTotalSatang: number;
+  }[];
+}
+
 export class OperatorOrderError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
@@ -61,19 +82,30 @@ async function patchOrder<T>(path: string, body?: unknown): Promise<T> {
   return result.data as T;
 }
 
-export async function fetchOperatorOrders(signal?: AbortSignal): Promise<OperatorOrder[]> {
-  const response = await fetch('/api/v1/operator/orders', {
+async function fetchOperatorData<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
     credentials: 'include',
     signal,
   });
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.error?.message || `Failed to fetch orders (HTTP ${response.status})`);
+    throw new OperatorOrderError(response.status, `Request failed (HTTP ${response.status}).`);
   }
 
-  const json = await response.json();
+  const json: { data: T } = await response.json();
   return json.data;
+}
+
+export function fetchOperatorOrders(filters: OperatorOrderFilters = {}, signal?: AbortSignal) {
+  const query = orderFilterQuery(filters);
+  if (filters.paymentStatus) query.set('paymentStatus', filters.paymentStatus);
+  const path = query.size ? `/api/v1/operator/orders?${query}` : '/api/v1/operator/orders';
+  return fetchOperatorData<OperatorOrder[]>(path, signal);
+}
+
+export function fetchSalesReport(from: string, through: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ from, through });
+  return fetchOperatorData<SalesReport>(`/api/v1/operator/reports/sales?${query}`, signal);
 }
 
 export async function acceptOperatorOrder(orderId: string, estimatedPrepMinutes: number): Promise<AcceptOrderResult> {

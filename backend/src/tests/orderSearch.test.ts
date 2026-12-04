@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma.js';
 import { SESSION_COOKIE_NAME } from '../middleware/auth.js';
 
 const ordersPath = '/api/v1/orders';
+const operatorOrdersPath = '/api/v1/operator/orders';
 const itemName = 'F-09 test latte';
 const unitPriceSatang = 6500;
 const initialStock = 10;
@@ -54,7 +55,7 @@ function expectOrderIds(response: Response, ids: string[]) {
   expect(response.body.data.map((order: { id: string }) => order.id)).toEqual(ids);
 }
 
-describe('F-09 customer order search', () => {
+describe('F-09 order search', () => {
   let ids: FixtureIds | undefined;
   let customerCookie: string;
   let pending: Awaited<ReturnType<typeof seedOrder>>;
@@ -198,8 +199,46 @@ describe('F-09 customer order search', () => {
     ['a repeated orderId key', 'orderId=a3444444-4444-4444-8444-444444444444&orderId=a3444444-4444-4444-8444-444444444444'],
     ['an empty status', 'status='],
     ['an empty order ID', 'orderId='],
+    ['a malformed date', 'from=2026-11-6'],
+    ['an impossible date', 'through=2026-02-29'],
+    ['an empty date', 'from='],
+    ['reversed dates', 'from=2026-11-27&through=2026-11-26'],
+    ['a repeated from key', 'from=2026-11-26&from=2026-11-26'],
+    ['a repeated through key', 'through=2026-11-26&through=2026-11-26'],
   ])('S3-F09-T04: rejects %s', async (_label, query) => {
     expectError(await listOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
+  });
+
+  it('S3-F09-T05: filters owned orders newest-first for an inclusive Bangkok-local date', async () => {
+    const { customerA, menuItem } = ids!;
+    const before = randomUUID();
+    const after = randomUUID();
+    await prisma.$transaction([
+      seedOrder(before, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-25T16:59:59.999Z')),
+      prisma.order.update({
+        where: { id: accepted.id },
+        data: { createdAt: new Date('2026-11-25T17:00:00.000Z') },
+      }),
+      prisma.order.update({
+        where: { id: pending.id },
+        data: { createdAt: new Date('2026-11-26T16:59:59.999Z') },
+      }),
+      seedOrder(after, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
+    ]);
+
+    const response = await listOrders('?from=2026-11-26&through=2026-11-26');
+
+    expect({ status: response.status, body: response.body }).toMatchObject({
+      status: 200,
+      body: { data: [{ id: pending.id }, { id: accepted.id }] },
+    });
+    expectOrderIds(await listOrders('?from=2026-11-26'), [after, pending.id, accepted.id]);
+    expectOrderIds(await listOrders('?through=2026-11-26'), [pending.id, accepted.id, before]);
+
+    const dateAndStatus = '?from=2026-11-26&through=2026-11-26&status=PENDING';
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${pending.id}`), [pending.id]);
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${accepted.id}`), []);
+    expectOrderIds(await listOrders(`${dateAndStatus}&orderId=${after}`), []);
   });
 
   it('preserves checkout, cancellation, stock restoration and unfiltered retrieval', async () => {
@@ -239,5 +278,133 @@ describe('F-09 customer order search', () => {
     expect(detail.body.data).toMatchObject(expected);
     expect(list.status).toBe(200);
     expect(list.body.data).toContainEqual(expect.objectContaining(expected));
+  });
+
+  describe('Operator order filters', () => {
+    let operatorCookie: string;
+    const listOperatorOrders = (query = '') =>
+      request(app).get(`${operatorOrdersPath}${query}`).set('Cookie', operatorCookie);
+
+    beforeEach(async () => {
+      operatorCookie = await sessionCookie(ids!.operator);
+    });
+
+    it('S3-F09-T02: rejects guests, expired sessions and Customers before validating filters', async () => {
+      const path = `${operatorOrdersPath}?status=invalid`;
+      const expired = await sessionCookie(ids!.operator, new Date(Date.now() - 60 * 1000));
+
+      expectError(await request(app).get(path), 401, 'UNAUTHORIZED');
+      expectError(await request(app).get(path).set('Cookie', expired), 401, 'UNAUTHORIZED');
+      expectError(await request(app).get(path).set('Cookie', customerCookie), 403, 'FORBIDDEN');
+    });
+
+    it.each([
+      ['a duplicate key', 'paymentStatus=UNPAID&paymentStatus=PAID_SIMULATED'],
+      ['an unknown key', 'q=latte'],
+      ['a supplied customer ID', `customerId=${randomUUID()}`],
+      ['a supplied role', 'role=OPERATOR'],
+      ['an array filter', 'status%5B%5D=PENDING'],
+      ['an object filter', 'from%5Bdate%5D=2026-11-26'],
+      ['a blank payment status', 'paymentStatus='],
+      ['an order ID prefix', 'orderId=a3444444'],
+      ['free text as an order ID', 'orderId=iced%20latte'],
+      ['a lowercase lifecycle status', 'status=pending'],
+      ['a lowercase payment status', 'paymentStatus=paid_simulated'],
+      ['an unsupported payment status', 'paymentStatus=PAID'],
+      ['a malformed date', 'from=2026-11-6'],
+      ['an impossible date', 'through=2026-02-29'],
+      ['reversed dates', 'from=2026-11-27&through=2026-11-26'],
+    ])('S3-F09-T04: rejects %s', async (_label, query) => {
+      expectError(await listOperatorOrders(`?${query}`), 400, 'INVALID_ORDER_FILTER');
+    });
+
+    describe('S3-F09-T03', () => {
+      const sameDay = 'from=2026-11-26&through=2026-11-26';
+      let before: string;
+      let after: string;
+      let tiedNewestFirst: string[];
+      let newestFirst: string[];
+
+      beforeEach(async () => {
+        const { customerA, customerB, menuItem } = ids!;
+        before = randomUUID();
+        after = randomUUID();
+        const end = new Date('2026-11-26T16:59:59.999Z');
+        await prisma.$transaction([
+          seedOrder(before, customerA, menuItem, OrderStatus.PENDING, new Date('2026-11-25T16:59:59.999Z')),
+          prisma.order.update({ where: { id: pending.id }, data: { createdAt: end } }),
+          prisma.order.update({
+            where: { id: accepted.id },
+            data: { createdAt: end, paymentStatus: PaymentStatus.PAID_SIMULATED },
+          }),
+          prisma.order.update({
+            where: { id: foreign.id },
+            data: { createdAt: new Date('2026-11-25T17:00:00.000Z'), status: OrderStatus.ACCEPTED },
+          }),
+          seedOrder(after, customerB, menuItem, OrderStatus.PENDING, new Date('2026-11-26T17:00:00.000Z')),
+        ]);
+        tiedNewestFirst = [pending.id, accepted.id].sort().reverse();
+        newestFirst = [after, ...tiedNewestFirst, foreign.id, before];
+      });
+
+      const fixtureOrders = (response: Response) => {
+        expect(response.status).toBe(200);
+        return response.body.data.filter((order: { id: string }) => newestFirst.includes(order.id));
+      };
+
+      it('keeps the unfiltered response fields and sorts newest-first with a descending ID tie-break', async () => {
+        const saved = await prisma.order.findMany({
+          where: { id: { in: newestFirst } },
+          include: { items: true },
+        });
+        const expected = newestFirst.map((id) => {
+          const order = saved.find((candidate) => candidate.id === id)!;
+          return {
+            ...order,
+            customer: { id: order.customerId, email: `f09-${order.customerId}@campusbite.test` },
+            items: order.items.map((item) => ({ ...item, menuItem: { id: ids!.menuItem, name: itemName } })),
+          };
+        });
+
+        const response = await listOperatorOrders();
+        expect(Object.keys(response.body)).toEqual(['data']);
+        expect(fixtureOrders(response)).toEqual(JSON.parse(JSON.stringify(expected)));
+        expect(response.body.data.find((order: { id: string }) => order.id === foreign.id).estimatedReadyAt).toBeNull();
+      });
+
+      it('finds an exact full UUID case-insensitively and returns an empty list for an absent UUID', async () => {
+        expectOrderIds(await listOperatorOrders(`?orderId=${foreign.id.toUpperCase()}`), [foreign.id]);
+        expectOrderIds(await listOperatorOrders(`?orderId=${randomUUID()}`), []);
+      });
+
+      it('filters by lifecycle status', async () => {
+        const orders = fixtureOrders(await listOperatorOrders('?status=ACCEPTED'));
+        expect(orders.map((order: { id: string }) => order.id)).toEqual([accepted.id, foreign.id]);
+      });
+
+      it('filters by either payment status independently of lifecycle status', async () => {
+        const paid = fixtureOrders(await listOperatorOrders('?paymentStatus=PAID_SIMULATED'));
+        expect(paid.map((order: { id: string }) => order.id)).toEqual([accepted.id]);
+        const unpaid = fixtureOrders(await listOperatorOrders('?paymentStatus=UNPAID'));
+        expect(unpaid.map((order: { id: string }) => order.id)).toEqual([after, pending.id, foreign.id, before]);
+      });
+
+      it('filters by inclusive Bangkok dates and supports each bound independently', async () => {
+        const sameDayOrders = fixtureOrders(await listOperatorOrders(`?${sameDay}`));
+        expect(sameDayOrders.map((order: { id: string }) => order.id)).toEqual([...tiedNewestFirst, foreign.id]);
+        const fromOrders = fixtureOrders(await listOperatorOrders('?from=2026-11-26'));
+        expect(fromOrders.map((order: { id: string }) => order.id)).toEqual([after, ...tiedNewestFirst, foreign.id]);
+        const throughOrders = fixtureOrders(await listOperatorOrders('?through=2026-11-26'));
+        expect(throughOrders.map((order: { id: string }) => order.id)).toEqual([...tiedNewestFirst, foreign.id, before]);
+      });
+
+      it('combines order ID, lifecycle status, payment status and date bounds with AND', async () => {
+        const orderId = `orderId=${accepted.id}`;
+        expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=PAID_SIMULATED&${sameDay}`), [accepted.id]);
+        expectOrderIds(await listOperatorOrders(`?${orderId}&status=PENDING&paymentStatus=PAID_SIMULATED&${sameDay}`), []);
+        expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=UNPAID&${sameDay}`), []);
+        expectOrderIds(await listOperatorOrders(`?${orderId}&status=ACCEPTED&paymentStatus=PAID_SIMULATED&from=2026-11-27`), []);
+      });
+    });
   });
 });
