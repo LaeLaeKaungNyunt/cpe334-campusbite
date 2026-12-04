@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { UserRole, OrderStatus, PaymentStatus } from '@prisma/client';
+import { parseOrderListFilters } from '../lib/orderListFilters.js';
 import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
 
@@ -12,12 +13,24 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 
 /**
  * GET /api/v1/operator/orders
- * Returns all café orders with items, quantities, totals, and safe customer details
+ * Returns matching café orders with items, quantities, totals, and safe customer details.
  */
-operatorRouter.get('/orders', async (_req: Request, res: Response) => {
+operatorRouter.get('/orders', async (req: Request, res: Response) => {
+  const filters = parseOrderListFilters(req.originalUrl, UserRole.OPERATOR);
+  if (filters === null) {
+    res.status(400).json({
+      error: {
+        code: 'INVALID_ORDER_FILTER',
+        message: 'Use a valid status, payment status, full order ID, or YYYY-MM-DD dates with from on or before through. Supply each filter at most once.',
+      },
+    });
+    return;
+  }
+
   try {
     const orders = await prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
+      where: filters,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         customer: {
           select: {
