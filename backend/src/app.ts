@@ -112,9 +112,11 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     });
     return;
   }
+  const operatorJsonAction = _req.method === 'PATCH'
+    ? /^\/api\/v1\/operator\/orders\/[^/]+\/(accept|payment)\/?$/i.exec(_req.path)?.[1].toLowerCase()
+    : undefined;
   if (
-    _req.method === 'PATCH' &&
-    /^\/api\/v1\/operator\/orders\/[^/]+\/payment\/?$/i.test(_req.path) &&
+    operatorJsonAction &&
     typeof err === 'object' &&
     err !== null &&
     'type' in err &&
@@ -124,8 +126,11 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     // A parser rejection bypasses the usual session and operator middleware.
     void authenticate(_req, res, () => {
       requireRole(UserRole.OPERATOR)(_req, res, () => {
+        const error = operatorJsonAction === 'accept'
+          ? { code: 'INVALID_PREP_ESTIMATE', message: 'Acceptance request must be valid JSON.' }
+          : { code: 'INVALID_PAYMENT_STATUS', message: 'Payment request must be valid JSON.' };
         res.status(400).json({
-          error: { code: 'INVALID_PAYMENT_STATUS', message: 'Payment request must be valid JSON.' },
+          error,
         });
       });
     });
