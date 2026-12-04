@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { OrderStatus, UserRole } from '@prisma/client';
+import { setTimeout as delay } from 'node:timers/promises';
+import { OrderStatus, Prisma, UserRole } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { app } from '../app.js';
@@ -115,3 +116,143 @@ it('S3-F10-T08 rejects a Customer even when F-04 acceptance JSON is malformed', 
     await prisma.session.deleteMany({ where: { id: session.id } });
   }
 });
+
+async function hardeningSession(role: UserRole) {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { email: role === UserRole.OPERATOR ? 'operator@campusbite.test' : 'customer1@campusbite.test', role },
+    select: { id: true },
+  });
+  const token = randomBytes(32).toString('hex');
+  const session = await prisma.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 3_600_000),
+    },
+    select: { id: true },
+  });
+  return { id: session.id, cookie: `${SESSION_COOKIE_NAME}=${token}` };
+}
+
+it.each([
+  ['guest', 401, 'UNAUTHORIZED'],
+  ['customer', 403, 'FORBIDDEN'],
+] as const)('S3-F10-T01 enforces the Operator guard for a %s even when fulfillment JSON is malformed', async (caller, status, code) => {
+  const session = caller === 'customer' ? await hardeningSession(UserRole.CUSTOMER) : null;
+  try {
+    const call = request(app).patch(`/api/v1/operator/orders/${randomUUID()}/status`)
+      .type('json').send('{"status":');
+    if (session) call.set('Cookie', session.cookie);
+    const response = await call;
+    expect.soft(response.status).toBe(status);
+    expect(response.body).toEqual({ error: { code, message: expect.any(String) } });
+  } finally {
+    if (session) await prisma.session.deleteMany({ where: { id: session.id } });
+  }
+});
+
+async function withReservedStock(check: (fixture: {
+  itemId: string; orderId: string; customerCookie: string; operatorCookie: string;
+}) => Promise<void>) {
+  const sessionIds: string[] = [];
+  const itemId = randomUUID();
+  try {
+    const customer = await hardeningSession(UserRole.CUSTOMER);
+    sessionIds.push(customer.id);
+    const operator = await hardeningSession(UserRole.OPERATOR);
+    sessionIds.push(operator.id);
+    await prisma.menuItem.create({
+      data: { id: itemId, name: `F10 fixture ${itemId}`, priceSatang: 6500, stockQuantity: 6, isActive: true },
+    });
+    const checkout = await request(app).post('/api/v1/orders').set('Cookie', customer.cookie)
+      .send({ items: [{ menuItemId: itemId, quantity: 2 }] });
+    expect(checkout.status).toBe(201);
+    expect(await prisma.menuItem.findUnique({ where: { id: itemId } })).toMatchObject({ stockQuantity: 4 });
+    await check({ itemId, orderId: checkout.body.data.id, customerCookie: customer.cookie, operatorCookie: operator.cookie });
+  } finally {
+    await prisma.$transaction([
+      prisma.order.deleteMany({ where: { items: { some: { menuItemId: itemId } } } }),
+      prisma.menuItem.deleteMany({ where: { id: itemId } }),
+      prisma.session.deleteMany({ where: { id: { in: sessionIds } } }),
+    ]);
+  }
+}
+
+async function raceWrites(lock: Prisma.Sql, first: request.Test, second: request.Test) {
+  const { responses, overlapped } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw(lock);
+    let finished = 0;
+    const responses = Promise.allSettled([first, second].map(async (call) => {
+      try {
+        return await call;
+      } finally {
+        finished++;
+      }
+    }));
+    // Observe both requests waiting for the fixture row before releasing it.
+    const deadline = Date.now() + 2_000;
+    while (finished === 0 && Date.now() < deadline) {
+      await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+      const [{ waiters }] = await tx.$queryRaw<{ waiters: number }[]>`
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT pg_backend_pid()
+          UNION
+          SELECT activity.pid FROM pg_stat_activity AS activity
+          JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
+        )
+        SELECT (COUNT(*) - 1)::int AS waiters FROM blocked
+      `;
+      if (waiters >= 2) return { responses, overlapped: true };
+      await delay(10);
+    }
+    return { responses, overlapped: false };
+  });
+  const results = (await responses).map((result) => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
+  expect(overlapped, `expected competing writes to overlap, got HTTP ${results.map((result) => result.status).join('/')}`).toBe(true);
+  return results;
+}
+
+it('S3-F10-T02 preserves the restored units when a stock edit races cancellation', async () => {
+  await withReservedStock(async ({ itemId, orderId, customerCookie, operatorCookie }) => {
+    const [edit, cancellation] = await raceWrites(
+      Prisma.sql`SELECT id FROM "MenuItem" WHERE id = ${itemId}::uuid FOR UPDATE`,
+      request(app).patch(`/api/v1/operator/menu-items/${itemId}/stock`).set('Cookie', operatorCookie)
+        .send({ stockQuantity: 5, expectedStockQuantity: 4 }),
+      request(app).patch(`/api/v1/orders/${orderId}/cancel`).set('Cookie', customerCookie),
+    );
+    expect(cancellation.status).toBe(200);
+    expect(await prisma.order.findUnique({ where: { id: orderId } })).toMatchObject({ status: OrderStatus.CANCELLED });
+    if (edit.status === 200) {
+      expect(edit.body.data.stockQuantity).toBe(5);
+    } else {
+      expect(edit.status).toBe(409);
+      expect(edit.body.error.code).toBe('STOCK_CHANGED');
+    }
+    expect(await prisma.menuItem.findUnique({ where: { id: itemId } }))
+      .toMatchObject({ stockQuantity: edit.status === 200 ? 7 : 6 });
+  });
+}, 10_000);
+
+it('S3-F10-T03 commits exactly one outcome when acceptance races cancellation', async () => {
+  await withReservedStock(async ({ itemId, orderId, customerCookie, operatorCookie }) => {
+    const [acceptance, cancellation] = await raceWrites(
+      Prisma.sql`SELECT id FROM "Order" WHERE id = ${orderId}::uuid FOR UPDATE`,
+      request(app).patch(`/api/v1/operator/orders/${orderId}/accept`).set('Cookie', operatorCookie)
+        .send({ estimatedPrepMinutes: 20 }),
+      request(app).patch(`/api/v1/orders/${orderId}/cancel`).set('Cookie', customerCookie),
+    );
+    expect([acceptance.status, cancellation.status].sort()).toEqual([200, 409]);
+    const accepted = acceptance.status === 200;
+    expect((accepted ? cancellation : acceptance).body.error.code).toBe('ORDER_NOT_PENDING');
+
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+    expect(order).toMatchObject({ status: accepted ? OrderStatus.ACCEPTED : OrderStatus.CANCELLED, totalSatang: 13000 });
+    if (accepted) expect(order.estimatedReadyAt).toBeInstanceOf(Date);
+    expect(order.estimatedReadyAt?.toISOString() ?? null).toBe(accepted ? acceptance.body.data.estimatedReadyAt : null);
+    expect(await prisma.menuItem.findUnique({ where: { id: itemId } }))
+      .toMatchObject({ stockQuantity: accepted ? 4 : 6 });
+  });
+}, 10_000);
