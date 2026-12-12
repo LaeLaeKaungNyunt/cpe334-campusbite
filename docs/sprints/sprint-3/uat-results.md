@@ -1,6 +1,6 @@
 # CampusBite Sprint 3 independent UAT results record
 
-Team MT recorded PASS for all eight cases. Case 04 retains a pre-payment coverage limitation, and Case 08 evidence shows agreement across views. Team MT's overall independent acceptance decision remains pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
+Team MT's overall independent UAT decision is **ACCEPTED WITH LIMITATIONS**. All eight cases passed within the executed scope, and Team MT observed no defects within that scope. The [independent decision](#independent-decision) records the limitations for Cases 04 and 08. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
 
 ## Final public deployment and tested session
 
@@ -135,12 +135,14 @@ Record actual production report values even when the baseline already contains o
 
 | Field | Recorded value |
 | --- | --- |
-| Acceptance decision | |
-| Accepted scope and actual tested commit / Cloud Run revision | |
-| Decision by | |
-| Decision date and time (ICT) | |
-| Failed or blocked cases, limitations and retest references | |
-| Supporting evidence IDs | |
+| Acceptance decision | **ACCEPTED WITH LIMITATIONS** |
+| Accepted scope and product-team-reported release | All eight cases passed within the executed scope on the [public CampusBite application](https://campusbite-kpxq63g5va-as.a.run.app/). The product team reported main commit `24e901ee4181e3433998184a0ecbab0137ce6750` and Cloud Run revision `campusbite-00011-mgd`. Independent verification of the serving revision remains unconfirmed. |
+| Decision by | Moe Htet Aung (67070503482), on behalf of Team MT |
+| Decision date and time (ICT) | Unspecified |
+| Case 04 coverage limitation | Team MT accepted the executed checks and post-payment retest. The original pre-payment combined-filter sequence with the full UUID field empty was incomplete while O1 was unpaid. See [Case 04 evidence and retest](#uat-s3-04-evidence). |
+| Case 08 coverage limitation | Team MT verified that Customer Order Details, Operator Order Management and Sales Summary agreed. Team MT did not independently confirm the sign-out, sign-in again and refresh steps. See [Case 08 evidence](#uat-s3-08-evidence). |
+| Defects | None observed within the executed testing scope. |
+| Decision source | Overall independent acceptance message supplied by Team MT to Duo L. |
 
 ## Preliminary local evidence
 
