@@ -1,6 +1,6 @@
 # CampusBite Sprint 3 independent UAT results record
 
-Team MT completes this record on their own laptops using the [Sprint 3 UAT handoff](uat-handoff.md). Independent deployed results and acceptance are pending. The developer's successful critical live smoke checks are separate release evidence.
+Team MT's independent deployed results for UAT-S3-01 and UAT-S3-05 are recorded below. The other six cases and the overall independent acceptance decision remain pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
 
 ## Final public deployment and tested session
 
@@ -17,14 +17,16 @@ Team MT completes this record on their own laptops using the [Sprint 3 UAT hando
 | Actual tester(s) and team | |
 | Session date and time (Asia/Bangkok, UTC+07:00) | |
 
+The product team identified the target commit and Cloud Run revision above for UAT. The case screenshots show the public application. Independent confirmation of the serving revision and readiness evidence remain pending.
+
 ## Case results
 
 Run in the order shown. Enter the tested commit and revision for each case, or reference the verified session identifiers above. Use ICT (UTC+07:00). The expected outcomes summarize the guide. Add observations and screenshots only after execution.
 
 | Case | Expected outcome | Actual tester | Date and time (ICT) | Tested commit / revision | Actual outcome or blocker | PASS / FAIL / BLOCKED | Screenshot or API evidence ID/link | Defect ID |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| UAT-S3-01 | Customer A sees owned history or an empty state. Signed-out access reveals no orders. | | | | | | | |
-| UAT-S3-05 | Checkout saves O1 as PENDING/UNPAID. Acceptance saves an estimate. Fulfillment ends COMPLETED/UNPAID with saved lines and total intact. | | | | | | | |
+| UAT-S3-01 | Customer A can view their saved history and open an owned order. Signed-out users cannot see private order history. | Thu Thu Wai (3486), Team MT | 12 December 2026, 16:49–16:51 | Product-team target above | Customer A opened their history and retrieved order `0ddda085-f915-48a8-9f9a-41de84d053f1`. It was ACCEPTED/UNPAID with two Iced Lattes at THB 65.00 each and a saved total of THB 130.00. After sign-out, My orders showed **Sign in to continue** and revealed no private order details. | PASS | [Three screenshots](#uat-s3-01-evidence) | None observed |
+| UAT-S3-05 | Customer A places O1. The saved quantities, prices and total persist, as do Operator acceptance and the ready estimate. Fulfillment ends COMPLETED/UNPAID. | Thu Thu Wai (3486), Team MT | 12 December 2026, 16:54–17:03 | Product-team target above | Customer A placed O1 as PENDING/UNPAID. The Operator accepted it, and the estimated ready time of 17:09 ICT on 12 December remained visible after refresh. The tester reported completing preparation and marking the order ready before completion. Customer A reopened O1 as COMPLETED/UNPAID with both quantities and the THB 150.00 total unchanged. | PASS | [Seven screenshots](#uat-s3-05-evidence) | None observed |
 | UAT-S3-02 | Matching status, UUID and Bangkok placement day return O1. Mismatches return no match. Clear restores the owned list. | | | | | | | |
 | UAT-S3-03 | Customer B's search finds no match and the detail request returns 404 ORDER_NOT_FOUND without private data. | | | | | | | |
 | UAT-S3-04 | The Operator's combined filters include O1 when it matches and remove it for the payment mismatch. Clear restores the list and O1's state stays the same. | | | | | | | |
@@ -32,16 +34,34 @@ Run in the order shown. Enter the tested commit and revision for each case, or r
 | UAT-S3-07 | Invalid input gives safe 400 responses and UI feedback. Signed-out and wrong-role requests return 401 and 403. O1's saved state stays the same. | | | | | | | |
 | UAT-S3-08 | Fresh Customer A and Operator sessions retrieve the same saved O1, quantities, total and COMPLETED/PAID_SIMULATED states after refresh. | | | | | | | |
 
+### UAT-S3-01 evidence
+
+- [Order history](evidence/team-mt/UAT-S3-01/photo_2026-12-12_18-38-01.jpg)
+- [Owned order details](evidence/team-mt/UAT-S3-01/photo_2026-12-12_18-38-15.jpg)
+- [Signed-out restriction](evidence/team-mt/UAT-S3-01/photo_2026-12-12_18-38-23.jpg)
+
+### UAT-S3-05 evidence
+
+- [Checkout confirmation](evidence/team-mt/UAT-S3-05/image%282%29.png)
+- [Original PENDING/UNPAID order details](evidence/team-mt/UAT-S3-05/image%283%29.png)
+- [Saved API response with quantities, satang values and UTC placement time](evidence/team-mt/UAT-S3-05/image%284%29.png)
+- [Operator acceptance confirmation](evidence/team-mt/UAT-S3-05/image%285%29.png)
+- [Accepted order and saved ready estimate](evidence/team-mt/UAT-S3-05/image%286%29.png)
+- [Operator COMPLETED/UNPAID checkpoint](evidence/team-mt/UAT-S3-05/image%287%29.png)
+- [Customer's reopened COMPLETED/UNPAID order](evidence/team-mt/UAT-S3-05/image%288%29.png)
+
+Thu Thu Wai reported that the ready estimate persisted after refresh and that O1 passed through PREPARING and READY. The supplied screenshots directly show the PENDING, ACCEPTED and COMPLETED checkpoints.
+
 ## Synthetic order and report inputs
 
 | Field | Recorded value |
 | --- | --- |
-| O1 full UUID | |
-| O1 placement timestamp (UTC) and Bangkok date | |
-| O1 saved product IDs, line quantities and line totals | |
-| O1 saved order total | |
-| O1 saved status and payment state at checkout | |
-| O1 observed states after fulfillment and after simulated payment | |
+| O1 full UUID | `555ce68f-2bbc-49fb-8bea-7b9b787bede0` |
+| O1 placement timestamp (UTC) and Bangkok date | `2026-12-12T09:54:42.483Z`, 12 December 2026 in Bangkok |
+| O1 saved product IDs, line quantities and line totals | Iced Latte (`a1111111-1111-1111-1111-111111111111`), 1 × THB 65.00, line total 6,500 satang. Chicken Sandwich (`a2222222-2222-2222-2222-222222222222`), 1 × THB 85.00, line total 8,500 satang. |
+| O1 saved order total | THB 150.00 (15,000 satang) |
+| O1 saved status and payment state at checkout | PENDING / UNPAID |
+| O1 observed states after fulfillment and after simulated payment | After fulfillment, COMPLETED / UNPAID. Simulated payment verification is pending in UAT-S3-06. |
 | Matching and non-matching Bangkok filter dates | |
 | Sales period and time zone | |
 | Baseline report count, total and affected product rows | |
