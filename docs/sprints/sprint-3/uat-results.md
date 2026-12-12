@@ -1,6 +1,6 @@
 # CampusBite Sprint 3 independent UAT results record
 
-Team MT's independent deployed results for UAT-S3-01, UAT-S3-05, UAT-S3-02 and UAT-S3-03 are recorded below. Cases UAT-S3-04, UAT-S3-06, UAT-S3-07 and UAT-S3-08 and the overall independent acceptance decision remain pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
+Team MT recorded PASS for UAT-S3-01, UAT-S3-05, UAT-S3-02, UAT-S3-03 and UAT-S3-06. UAT-S3-04 is BLOCKED on incomplete coverage of the original pre-payment sequence. UAT-S3-07, UAT-S3-08 and the overall independent acceptance decision remain pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
 
 ## Final public deployment and tested session
 
@@ -29,8 +29,8 @@ Run in the order shown. Enter the tested commit and revision for each case, or r
 | UAT-S3-05 | Customer A places O1. The saved quantities, prices and total persist, as do Operator acceptance and the ready estimate. Fulfillment ends COMPLETED/UNPAID. | Thu Thu Wai (3486), Team MT | 12 December 2026, 16:54–17:03 | Product-team target above | Customer A placed O1 as PENDING/UNPAID. The Operator accepted it, and the estimated ready time of 17:09 ICT on 12 December remained visible after refresh. The tester reported completing preparation and marking the order ready before completion. Customer A reopened O1 as COMPLETED/UNPAID with both quantities and the THB 150.00 total unchanged. | PASS | [Seven screenshots](#uat-s3-05-evidence) | None observed |
 | UAT-S3-02 | Matching status, full UUID and Bangkok placement date return O1. An incorrect status or date yields no match. Clear restores owned history. | Thu Thu Wai (3486), Team MT | 12 December 2026, 17:06–17:07 | Product-team target above | Customer A applied COMPLETED, O1's full UUID `555ce68f-2bbc-49fb-8bea-7b9b787bede0` and 12 December 2026 in both Bangkok date fields. Only O1 appeared, with its saved total of THB 150.00. Changing the status to PENDING or restoring COMPLETED and changing both dates to 11 December showed “No orders match your filters.” Clear reset the controls and restored Customer A's owned history. | PASS | [Four screenshots](#uat-s3-02-evidence) | None observed |
 | UAT-S3-03 | Customer B cannot find O1 by UUID. The direct detail request returns HTTP 404 `ORDER_NOT_FOUND` without private order data. | Thu Thu Wai (3486), Team MT | 12 December 2026, 17:10–17:12 | Product-team target above | Customer B searched for O1 using its full UUID and saw “No orders match your filters.” A direct GET to `/api/v1/orders/555ce68f-2bbc-49fb-8bea-7b9b787bede0` returned HTTP 404 with code `ORDER_NOT_FOUND` and message “Order not found.” The response disclosed no private order details. | PASS | [Two screenshots](#uat-s3-03-evidence) | None observed |
-| UAT-S3-04 | The Operator's combined filters include O1 when it matches and remove it for the payment mismatch. Clear restores the list and O1's state stays the same. | | | | | | | |
-| UAT-S3-06 | Payment becomes PAID_SIMULATED. For the same Bangkok period, deltas equal one order, O1's saved sales, and its saved units and amounts by product. | | | | | | | |
+| UAT-S3-04 | The Operator combines status, payment status and Bangkok placement dates. Matching filters include O1, a payment mismatch removes it, and Clear restores the unfiltered list without changing O1's saved data. | Moe Htet Aung (3482), Team MT | 12 December 2026 ICT, exact times not recorded | Product-team target above | O1 began COMPLETED/UNPAID. COMPLETED alone and 12 December alone each returned two orders. Adding O1's full UUID to COMPLETED, Unpaid and the matching date returned O1 at THB 150.00. Clear restored seven orders. The post-payment retest returned O1 for Paid (simulated) and zero orders for Unpaid, with line items, quantities and total unchanged. The executed checks passed. The original sequence without the full UUID was incomplete before payment. | BLOCKED | [Five original screenshots and two retest screenshots](#uat-s3-04-evidence) | None observed |
+| UAT-S3-06 | Mark COMPLETED/UNPAID O1 paid once. For 12 December 2026 in Asia/Bangkok, the report gains one qualifying order and THB 150.00, including one Iced Latte at THB 65.00 and one Chicken Sandwich at THB 85.00. | Moe Htet Aung (3482), Team MT | 12 December 2026 ICT, exact times not recorded | Product-team target above | The baseline was zero qualifying orders and THB 0.00. Mark paid (simulated) changed O1 to COMPLETED/PAID_SIMULATED. The report showed one qualifying order and THB 150.00. Both products gained one unit and the expected revenue. All six reconciliation metrics matched. The tester reported consistent payment and saved details after refresh. Team MT verified the UI and did not independently check backend API responses. | PASS | [Five screenshots](#uat-s3-06-evidence) | None observed |
 | UAT-S3-07 | Invalid input gives safe 400 responses and UI feedback. Signed-out and wrong-role requests return 401 and 403. O1's saved state stays the same. | | | | | | | |
 | UAT-S3-08 | Fresh Customer A and Operator sessions retrieve the same saved O1, quantities, total and COMPLETED/PAID_SIMULATED states after refresh. | | | | | | | |
 
@@ -64,6 +64,29 @@ Thu Thu Wai reported that the ready estimate persisted after refresh and that O1
 1. [Customer B's full UUID search returns no matches](evidence/team-mt/UAT-S3-03/photo_2026-12-12_18-54-16.jpg)
 2. [Direct API request returns HTTP 404 and ORDER_NOT_FOUND](evidence/team-mt/UAT-S3-03/photo_2026-12-12_18-54-25.jpg)
 
+### UAT-S3-04 evidence
+
+- [S3-04-E01 · O1 before payment, COMPLETED/UNPAID](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-08-10.jpg)
+- [S3-04-E02 · COMPLETED alone returns two orders](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-08-05.jpg)
+- [S3-04-E03 · 12 December Bangkok placement date alone returns two orders](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-07-59.jpg)
+- [S3-04-E04 · Full UUID, COMPLETED, Unpaid and matching date return O1](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-07-19.jpg)
+- [S3-04-E05 · Clear restores the seven-order list](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-07-50.jpg)
+
+**Post-payment retest after UAT-S3-06**
+
+- [S3-04-R01 · COMPLETED, Paid (simulated) and matching date return O1 with the UUID field empty](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-07-41.jpg)
+- [S3-04-R02 · Changing only payment to Unpaid returns zero orders](evidence/team-mt/UAT-S3-04/photo_2026-12-12_19-07-31.jpg)
+
+The retest passed for the paid fixture. Case 04 remains BLOCKED because Team MT did not complete the original combined-filter sequence with the UUID field empty while O1 was still unpaid. This is a coverage gap. No software defect was observed.
+
+### UAT-S3-06 evidence
+
+- [S3-06-E01 · Bangkok-period baseline, zero qualifying orders and THB 0.00](evidence/team-mt/UAT-S3-06/photo_2026-12-12_19-09-38.jpg)
+- [S3-06-E02 · Before payment, O1 is COMPLETED/UNPAID](evidence/team-mt/UAT-S3-06/photo_2026-12-12_19-09-45.jpg)
+- [S3-06-E03 · After payment, O1 is COMPLETED/PAID_SIMULATED](evidence/team-mt/UAT-S3-06/photo_2026-12-12_19-09-53.jpg)
+- [S3-06-E04 · One qualifying order, THB 150.00 and both product rows](evidence/team-mt/UAT-S3-06/photo_2026-12-12_19-09-59.jpg)
+- [S3-06-E05 · Paid (simulated) filter shows O1 with its original lines and total](evidence/team-mt/UAT-S3-06/photo_2026-12-12_19-10-06.jpg)
+
 ## Synthetic order and report inputs
 
 | Field | Recorded value |
@@ -73,14 +96,14 @@ Thu Thu Wai reported that the ready estimate persisted after refresh and that O1
 | O1 saved product IDs, line quantities and line totals | Iced Latte (`a1111111-1111-1111-1111-111111111111`), 1 × THB 65.00, line total 6,500 satang. Chicken Sandwich (`a2222222-2222-2222-2222-222222222222`), 1 × THB 85.00, line total 8,500 satang. |
 | O1 saved order total | THB 150.00 (15,000 satang) |
 | O1 saved status and payment state at checkout | PENDING / UNPAID |
-| O1 observed states after fulfillment and after simulated payment | After fulfillment, COMPLETED / UNPAID. Simulated payment verification is pending in UAT-S3-06. |
+| O1 observed states after fulfillment and after simulated payment | After fulfillment, COMPLETED / UNPAID. After simulated payment in UAT-S3-06, COMPLETED / PAID_SIMULATED. |
 | Matching and non-matching Bangkok filter dates | 12 December 2026 (match), 11 December 2026 (mismatch). Both From and Through used the same Bangkok date for each query. |
-| Sales period and time zone | |
-| Baseline report count, total and affected product rows | |
-| Post-payment report count, total and affected product rows | |
-| Actual final minus baseline deltas for order count, total, and units and sales per affected product | |
-| Expected deltas from O1's saved quantities and line totals | |
-| Evidence IDs and any concurrent activity affecting the comparison | |
+| Sales period and time zone | 2026-12-12 through 2026-12-12, Asia/Bangkok |
+| Baseline report count, total and affected product rows | 0 qualifying orders, THB 0.00, no product rows. |
+| Post-payment report count, total and affected product rows | 1 qualifying order, THB 150.00. Iced Latte, 1 unit and THB 65.00. Chicken Sandwich, 1 unit and THB 85.00. |
+| Actual final minus baseline deltas for order count, total, and units and sales per affected product | +1 qualifying order and +THB 150.00. Iced Latte, +1 unit and +THB 65.00. Chicken Sandwich, +1 unit and +THB 85.00. |
+| Expected deltas from O1's saved quantities and line totals | +1 qualifying order and +THB 150.00. Iced Latte, +1 unit and +THB 65.00. Chicken Sandwich, +1 unit and +THB 85.00. All six metrics matched. |
+| Evidence IDs and any concurrent activity affecting the comparison | S3-06-E01–E05. No concurrent activity affecting the comparison was reported. |
 | Agreed fixture retention or cleanup | |
 
 Record actual production report values even when the baseline already contains orders or sales. Compare the same Bangkok placement period before and after payment. If concurrent activity prevents attribution to O1, record the blocker as described in the guide.
