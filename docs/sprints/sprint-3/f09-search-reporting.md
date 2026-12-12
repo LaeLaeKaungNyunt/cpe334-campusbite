@@ -4,7 +4,9 @@
 
 **Requirements** FR-10, FR-11, BR-07, BR-08, BR-13, NFR-01, NFR-05
 
-**Verification status** Partially implemented and verified at the Deliverable 2 checkpoint. Customer status and exact full-UUID search were implemented through PR #60 and included in release PR #61 (commit `68420a4`). Remaining Customer date filters, Operator filters, completed-sales reporting, and NFR-05 benchmarking are not yet completed.
+**Deliverable 2 checkpoint** Customer status and exact full-UUID search were implemented through PR #60 and included in release PR #61 (commit `68420a4`). Customer date filters, Operator filters, completed-sales reporting and NFR-05 benchmarking were pending at that checkpoint.
+
+**Final integrated verification** AC01–AC06 were verified using the evidence in §8 after PRs #66 and #67 merged into `sprint-3-staging`.
 
 Customers can find their own orders from **My orders**. Operators can filter café orders and view sales totals and units sold by product. The report covers completed and simulated-paid orders placed during the selected period and uses checkout price snapshots.
 
@@ -89,7 +91,7 @@ An empty result uses the same shape with both totals zero and `products: []`.
 
 ## 4. Acceptance criteria
 
-The original v1.0 contract defined all criteria before implementation. At the 27 November checkpoint, AC01's Customer search milestone was implemented and tested. AC05 has partial Customer UI verification; its full scope remains unfinished. AC02–AC04 and AC06 are not fully implemented or verified. See the F-09 traceability section for the recorded scope and evidence.
+The original v1.0 contract defined all criteria before implementation. At the 27 November checkpoint, AC01's Customer search milestone was implemented and tested, AC05 had partial Customer UI verification, and AC02–AC04 and AC06 remained pending. The criteria below are the original baseline. See §8 for final verification.
 
 | ID | Acceptance criterion | Requirements |
 |---|---|---|
@@ -102,7 +104,7 @@ The original v1.0 contract defined all criteria before implementation. At the 27
 
 ## 5. Software Test Specification
 
-Use Vitest and Supertest with isolated PostgreSQL and synthetic Customer A, Customer B, Operator, guest, and expired sessions. Use independent fixtures per case. Assert JSON keys, codes, and returned IDs or totals. Exercise browser controls using Playwright. At the 27 November checkpoint, backend test identifiers `S3-F09-T01`, `S3-F09-T02`, and `S3-F09-T04` were present in `orderSearch.test.ts`. The complete file passed 26/26 tests within the 161/161 backend regression. This does not establish completion of every scenario within those STS cases. The other planned case IDs (T03 and T05–T08) were not located in the audited implementation/test files. Customer UI behavior was manually verified, but the full T07 browser case remains unverified.
+Use Vitest and Supertest with isolated PostgreSQL and synthetic Customer A, Customer B, Operator, guest, and expired sessions. Use independent fixtures per case. Assert JSON keys, codes, and returned IDs or totals. Exercise browser controls using Playwright. At the 27 November checkpoint, backend test identifiers `S3-F09-T01`, `S3-F09-T02`, and `S3-F09-T04` were present in `orderSearch.test.ts`. The complete file passed 26/26 tests within the 161/161 backend regression. That checkpoint covered the Customer milestone. See §8 for the later T03 and T05–T08 evidence.
 
 | Test ID | AC | Setup and action | Expected outcome |
 |---|---|---|---|
@@ -132,3 +134,20 @@ F-09 reads F-07's saved `COMPLETED` state and F-08's saved `PAID_SIMULATED` stat
 - Use `Order.createdAt` for reports. Both Bangkok-local dates are inclusive, and the exclusive UTC upper bound comes from the next local midnight. The maximum window is 366 calendar days.
 - Use exact full UUIDs for order search. Keep Customer queries owner-scoped and Operator queries protected by the Operator role.
 - Require both saved states for sales qualification. Sum saved order lines and group products by stable `menuItemId`. Show current menu names as display labels.
+
+## 8. Final integrated verification
+
+PR #67 completed F-09 on the `sprint-3-staging` baseline that includes PR #66. The integrated SHA was `bc8526cd5dac837471d9ffc47a70acb9b86ad917`. The local final-validation branch adds test assertions and this evidence record. [PR #66](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/66) · [PR #67](https://github.com/LaeLaeKaungNyunt/cpe334-campusbite/pull/67)
+
+| Criterion | Verified behavior | Evidence |
+| --- | --- | --- |
+| AC01 | Customer status, full UUID and date filtering, owner isolation and protected detail | T01, T02, T04 and the Customer boundary cases in T05 passed in `orderSearch.test.ts`. |
+| AC02 | Operator lifecycle, payment, UUID and date filters, deterministic ordering and safe validation | T02–T04 and the Operator one-sided and combined date checks passed in `orderSearch.test.ts`. Before-and-after snapshots confirm that the unfiltered and combined GETs, Customer date-filtered GETs and invalid queries preserve fixture rows. |
+| AC03 | Operator-only reporting, required bounds, inclusive Bangkok dates, the 366-day limit and empty results | T02, T04 and T05 passed in `salesReport.test.ts`. Rejected report queries preserve fixture rows. |
+| AC04 | Completed-and-paid selection, stable product IDs, saved line totals, current labels and late F-08 payment | T05 and T06 passed in `salesReport.test.ts`, covering BR-13 and the F-08 T08 integration rule. The successful aggregation GET preserves fixture rows. |
+| AC05 | Customer and Operator filters, reconciliation after mutations, stale-response handling and sales-summary UI | Member 3484 passed 7/7 mocked Chromium tests on the integrated SHA. The team handoff attributes the integrated live browser smoke to Member 3481. |
+| AC06 | Repeatable HTTP timing against the NFR-05 threshold | Final PostgreSQL 16.16 run passed all seven T08 scenarios with 700/700 measured requests within two seconds and 70 warm-ups excluded. |
+
+The added before-and-after assertions compare saved orders, order items, payment status and menu stock. The first focused run passed 75/75 tests against the existing implementation on disposable PostgreSQL 16.15. The full backend regression passed 220/220 across 11 files, and the Windows production build passed. No new test cases were needed. [Order-search tests](../../../backend/src/tests/orderSearch.test.ts) · [Sales-report tests](../../../backend/src/tests/salesReport.test.ts) · [PostgreSQL 16 benchmark](./f09-performance-benchmark.md#final-integrated-run-on-postgresql-1616)
+
+The first integrated regression on staging passed 177 tests and failed 43 because the disposable database used a generated demo login password instead of the fixed synthetic fixture expected by the authentication and Operator tests. A fresh run using the documented CI fixture passed 220/220 with unchanged code. The 43 failures were test-setup failures outside the benchmark.

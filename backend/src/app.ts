@@ -100,33 +100,37 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return;
   }
   if (
-    _req.method === 'PATCH' &&
-    /^\/api\/v1\/operator\/orders\/[^/]+\/status\/?$/i.test(_req.path) &&
+    _req.method === 'POST' &&
+    /^\/api\/v1\/auth\/login\/?$/i.test(_req.path) &&
     typeof err === 'object' &&
     err !== null &&
     'type' in err &&
     err.type === 'entity.parse.failed'
   ) {
-    res.status(400).json({
-      error: { code: 'INVALID_FULFILLMENT_STATUS', message: 'Order status request must be valid JSON.' },
-    });
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Login request must be valid JSON.' } });
     return;
   }
+  const operatorJsonAction = _req.method === 'PATCH'
+    ? /^\/api\/v1\/operator\/orders\/[^/]+\/(accept|payment|status)\/?$/i.exec(_req.path)?.[1].toLowerCase()
+    : undefined;
   if (
-    _req.method === 'PATCH' &&
-    /^\/api\/v1\/operator\/orders\/[^/]+\/payment\/?$/i.test(_req.path) &&
+    operatorJsonAction &&
     typeof err === 'object' &&
     err !== null &&
     'type' in err &&
-    (err.type === 'entity.parse.failed' || err.type === 'entity.too.large' ||
-     err.type === 'charset.unsupported' || err.type === 'encoding.unsupported' || err.type === 'request.size.invalid')
+    (err.type === 'entity.parse.failed' ||
+      (operatorJsonAction !== 'status' && (err.type === 'entity.too.large' ||
+        err.type === 'charset.unsupported' || err.type === 'encoding.unsupported' || err.type === 'request.size.invalid')))
   ) {
+    const errors = {
+      accept: { code: 'INVALID_PREP_ESTIMATE', message: 'Acceptance request must be valid JSON.' },
+      payment: { code: 'INVALID_PAYMENT_STATUS', message: 'Payment request must be valid JSON.' },
+      status: { code: 'INVALID_FULFILLMENT_STATUS', message: 'Order status request must be valid JSON.' },
+    };
     // A parser rejection bypasses the usual session and operator middleware.
     void authenticate(_req, res, () => {
       requireRole(UserRole.OPERATOR)(_req, res, () => {
-        res.status(400).json({
-          error: { code: 'INVALID_PAYMENT_STATUS', message: 'Payment request must be valid JSON.' },
-        });
+        res.status(400).json({ error: errors[operatorJsonAction as keyof typeof errors] });
       });
     });
     return;

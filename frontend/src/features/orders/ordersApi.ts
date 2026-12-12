@@ -22,6 +22,8 @@ export const orderStatuses = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY', 'COMP
 export interface OrderFilters {
   status?: string;
   orderId?: string;
+  from?: string;
+  through?: string;
 }
 
 interface ApiError {
@@ -54,13 +56,28 @@ export async function submitOrder(items: Array<{ menuItemId: string; quantity: n
   return result.data;
 }
 
-export async function fetchOrders(filters: OrderFilters = {}, signal?: AbortSignal) {
+export function orderFilterQuery(filters: OrderFilters) {
   const query = new URLSearchParams();
   if (filters.status) query.set('status', filters.status);
   if (filters.orderId) query.set('orderId', filters.orderId);
+  if (filters.from) query.set('from', filters.from);
+  if (filters.through) query.set('through', filters.through);
+  return query;
+}
+
+export async function fetchOrders(filters: OrderFilters = {}, signal?: AbortSignal) {
+  const query = orderFilterQuery(filters);
   const url = query.size ? `/api/v1/orders?${query}` : '/api/v1/orders';
   const response = await fetch(url, { credentials: 'include', signal });
-  const result = await readResponse<{ data: CustomerOrder[] }>(response);
+  if (!response.ok) {
+    switch (response.status) {
+      case 400: throw new Error('Check the order filters and try again.');
+      case 401: throw new Error('Sign in again to view your orders.');
+      case 403: throw new Error('Order history is available to Customer accounts.');
+      default: throw new Error('An unexpected internal server error occurred');
+    }
+  }
+  const result: { data: CustomerOrder[] } = await response.json();
   return result.data;
 }
 

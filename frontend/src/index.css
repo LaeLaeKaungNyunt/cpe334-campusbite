@@ -533,6 +533,7 @@ footer {
 }
 
 .order-filters .order-actions,
+.order-filters .order-filter-note,
 .order-filters .order-error {
   grid-column: 1 / -1;
 }
@@ -543,6 +544,67 @@ footer {
 
 .order-filters .order-error {
   margin-bottom: 0;
+}
+
+.order-filters .order-filter-note {
+  color: #655b50;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.order-list-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+.operator-order-id {
+  color: #4a5568;
+  font-size: 0.85rem;
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.sales-summary {
+  margin-bottom: 1rem;
+}
+
+.sales-summary .order-filters {
+  margin-top: 1rem;
+}
+
+.sales-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 1rem 0;
+}
+
+.sales-totals dd {
+  color: #302820;
+  font-size: 1.2rem;
+  font-weight: 750;
+  margin: 0;
+}
+
+.sales-products {
+  overflow-x: auto;
+}
+
+.sales-products table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sales-products th,
+.sales-products td {
+  border-bottom: 1px solid #eee8dc;
+  padding: 0.6rem;
+  text-align: right;
+}
+
+.sales-products th:first-child {
+  text-align: left;
 }
 
 .order-error {

@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: campusbite_dev_pw
       POSTGRES_DB: campusbite_dev
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - campusbite_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,7 +29,7 @@ services:
       POSTGRES_PASSWORD: campusbite_test_pw
       POSTGRES_DB: campusbite_test
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - campusbite_test_data:/var/lib/postgresql/data
     healthcheck:

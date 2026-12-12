@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchMenuItems, type MenuItem } from '../menu/menuApi';
+import { OrderFilterForm } from './OrderFilterForm';
 import {
   fetchCurrentUser,
   fetchOrder,
@@ -7,7 +8,6 @@ import {
   cancelCustomerOrder,
   formatEstimatedReadyTime,
   formatOrderPrice,
-  orderStatuses,
   readCart,
   saveCart,
   submitOrder,
@@ -118,15 +118,10 @@ function OrderCard({ order, onCancel, cancellingId }: {
   </li>;
 }
 
-const fullOrderIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function CustomerOrderHistory() {
-  const [status, setStatus] = useState('');
-  const [orderId, setOrderId] = useState('');
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [filtered, setFiltered] = useState(false);
-  const [validationError, setValidationError] = useState('');
   const [requestError, setRequestError] = useState('');
   const [cancelError, setCancelError] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -144,7 +139,9 @@ function CustomerOrderHistory() {
       if (!controller.signal.aborted) setOrders(results);
     } catch (error) {
       if (!controller.signal.aborted) {
-        setRequestError(error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'Could not load your orders. Please try again.');
+        setRequestError(error instanceof Error && !(error instanceof SyntaxError || error instanceof TypeError)
+          ? error.message
+          : 'Could not load your orders. Please try again.');
       }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
@@ -158,20 +155,10 @@ function CustomerOrderHistory() {
 
   function search(filters: OrderFilters) {
     appliedFilters.current = filters;
-    setFiltered(Boolean(filters.status || filters.orderId));
-    setValidationError('');
+    setFiltered(Object.values(filters).some(Boolean));
     setCancelError('');
     setOrders([]);
     void refreshOrders();
-  }
-
-  function applyFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (orderId && (orderId.length !== 36 || !fullOrderIdPattern.test(orderId))) {
-      setValidationError('Enter the full order ID in UUID format. You can find it on the order details page.');
-      return;
-    }
-    search({ status, orderId });
   }
 
   async function handleCancel(order: CustomerOrder) {
@@ -193,29 +180,11 @@ function CustomerOrderHistory() {
   }
 
   return <>
-    <form className="order-panel order-filters" aria-label="Filter orders" onSubmit={applyFilters}>
-      <label>Status
-        <select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">All statuses</option>
-          {orderStatuses.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-      </label>
-      <label>Full order ID
-        <input type="text" value={orderId} onChange={(event) => {
-          setOrderId(event.target.value);
-          setValidationError('');
-        }} autoComplete="off" spellCheck={false} aria-invalid={Boolean(validationError)} aria-describedby={validationError ? 'order-id-error' : undefined} />
-      </label>
-      {validationError && <div id="order-id-error" className="order-error" role="alert">{validationError}</div>}
-      <div className="order-actions">
-        <button className="btn btn-outline" type="button" onClick={() => {
-          setStatus('');
-          setOrderId('');
-          search({});
-        }}>Clear</button>
-        <button className="btn btn-primary" type="submit">Apply</button>
-      </div>
-    </form>
+    <OrderFilterForm onApply={search} />
+    <div className="order-list-toolbar">
+      <button className="btn btn-outline btn-sm" type="button" disabled={loading || cancellingId !== null}
+        onClick={refreshOrders}>Refresh orders</button>
+    </div>
     {loading && <p role="status">Loading your orders…</p>}
     {requestError && <p className="order-error" role="alert">{requestError}</p>}
     {cancelError && <p className="order-error" role="alert">{cancelError}</p>}
