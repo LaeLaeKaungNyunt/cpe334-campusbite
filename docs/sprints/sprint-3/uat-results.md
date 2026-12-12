@@ -1,6 +1,6 @@
 # CampusBite Sprint 3 independent UAT results record
 
-Team MT's independent deployed results for UAT-S3-01 and UAT-S3-05 are recorded below. The other six cases and the overall independent acceptance decision remain pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
+Team MT's independent deployed results for UAT-S3-01, UAT-S3-05, UAT-S3-02 and UAT-S3-03 are recorded below. Cases UAT-S3-04, UAT-S3-06, UAT-S3-07 and UAT-S3-08 and the overall independent acceptance decision remain pending. The [Sprint 3 UAT handoff](uat-handoff.md) describes the full test sequence. The developer's successful critical live smoke checks are separate release evidence.
 
 ## Final public deployment and tested session
 
@@ -27,8 +27,8 @@ Run in the order shown. Enter the tested commit and revision for each case, or r
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | UAT-S3-01 | Customer A can view their saved history and open an owned order. Signed-out users cannot see private order history. | Thu Thu Wai (3486), Team MT | 12 December 2026, 16:49–16:51 | Product-team target above | Customer A opened their history and retrieved order `0ddda085-f915-48a8-9f9a-41de84d053f1`. It was ACCEPTED/UNPAID with two Iced Lattes at THB 65.00 each and a saved total of THB 130.00. After sign-out, My orders showed **Sign in to continue** and revealed no private order details. | PASS | [Three screenshots](#uat-s3-01-evidence) | None observed |
 | UAT-S3-05 | Customer A places O1. The saved quantities, prices and total persist, as do Operator acceptance and the ready estimate. Fulfillment ends COMPLETED/UNPAID. | Thu Thu Wai (3486), Team MT | 12 December 2026, 16:54–17:03 | Product-team target above | Customer A placed O1 as PENDING/UNPAID. The Operator accepted it, and the estimated ready time of 17:09 ICT on 12 December remained visible after refresh. The tester reported completing preparation and marking the order ready before completion. Customer A reopened O1 as COMPLETED/UNPAID with both quantities and the THB 150.00 total unchanged. | PASS | [Seven screenshots](#uat-s3-05-evidence) | None observed |
-| UAT-S3-02 | Matching status, UUID and Bangkok placement day return O1. Mismatches return no match. Clear restores the owned list. | | | | | | | |
-| UAT-S3-03 | Customer B's search finds no match and the detail request returns 404 ORDER_NOT_FOUND without private data. | | | | | | | |
+| UAT-S3-02 | Matching status, full UUID and Bangkok placement date return O1. An incorrect status or date yields no match. Clear restores owned history. | Thu Thu Wai (3486), Team MT | 12 December 2026, 17:06–17:07 | Product-team target above | Customer A applied COMPLETED, O1's full UUID `555ce68f-2bbc-49fb-8bea-7b9b787bede0` and 12 December 2026 in both Bangkok date fields. Only O1 appeared, with its saved total of THB 150.00. Changing the status to PENDING or restoring COMPLETED and changing both dates to 11 December showed “No orders match your filters.” Clear reset the controls and restored Customer A's owned history. | PASS | [Four screenshots](#uat-s3-02-evidence) | None observed |
+| UAT-S3-03 | Customer B cannot find O1 by UUID. The direct detail request returns HTTP 404 `ORDER_NOT_FOUND` without private order data. | Thu Thu Wai (3486), Team MT | 12 December 2026, 17:10–17:12 | Product-team target above | Customer B searched for O1 using its full UUID and saw “No orders match your filters.” A direct GET to `/api/v1/orders/555ce68f-2bbc-49fb-8bea-7b9b787bede0` returned HTTP 404 with code `ORDER_NOT_FOUND` and message “Order not found.” The response disclosed no private order details. | PASS | [Two screenshots](#uat-s3-03-evidence) | None observed |
 | UAT-S3-04 | The Operator's combined filters include O1 when it matches and remove it for the payment mismatch. Clear restores the list and O1's state stays the same. | | | | | | | |
 | UAT-S3-06 | Payment becomes PAID_SIMULATED. For the same Bangkok period, deltas equal one order, O1's saved sales, and its saved units and amounts by product. | | | | | | | |
 | UAT-S3-07 | Invalid input gives safe 400 responses and UI feedback. Signed-out and wrong-role requests return 401 and 403. O1's saved state stays the same. | | | | | | | |
@@ -52,6 +52,18 @@ Run in the order shown. Enter the tested commit and revision for each case, or r
 
 Thu Thu Wai reported that the ready estimate persisted after refresh and that O1 passed through PREPARING and READY. The supplied screenshots directly show the PENDING, ACCEPTED and COMPLETED checkpoints.
 
+### UAT-S3-02 evidence
+
+1. [Matching COMPLETED, full UUID and Bangkok placement date return only O1](evidence/team-mt/UAT-S3-02/photo_2026-12-12_18-53-21.jpg)
+2. [PENDING status mismatch returns no matches](evidence/team-mt/UAT-S3-02/photo_2026-12-12_18-53-33.jpg)
+3. [11 December date mismatch returns no matches](evidence/team-mt/UAT-S3-02/photo_2026-12-12_18-53-41.jpg)
+4. [Clear resets the filters and restores owned history](evidence/team-mt/UAT-S3-02/photo_2026-12-12_18-53-47.jpg)
+
+### UAT-S3-03 evidence
+
+1. [Customer B's full UUID search returns no matches](evidence/team-mt/UAT-S3-03/photo_2026-12-12_18-54-16.jpg)
+2. [Direct API request returns HTTP 404 and ORDER_NOT_FOUND](evidence/team-mt/UAT-S3-03/photo_2026-12-12_18-54-25.jpg)
+
 ## Synthetic order and report inputs
 
 | Field | Recorded value |
@@ -62,7 +74,7 @@ Thu Thu Wai reported that the ready estimate persisted after refresh and that O1
 | O1 saved order total | THB 150.00 (15,000 satang) |
 | O1 saved status and payment state at checkout | PENDING / UNPAID |
 | O1 observed states after fulfillment and after simulated payment | After fulfillment, COMPLETED / UNPAID. Simulated payment verification is pending in UAT-S3-06. |
-| Matching and non-matching Bangkok filter dates | |
+| Matching and non-matching Bangkok filter dates | 12 December 2026 (match), 11 December 2026 (mismatch). Both From and Through used the same Bangkok date for each query. |
 | Sales period and time zone | |
 | Baseline report count, total and affected product rows | |
 | Post-payment report count, total and affected product rows | |
